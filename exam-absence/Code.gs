@@ -1,0 +1,360 @@
+/**
+ * 정기시험 결시자 현황 웹앱 (Apps Script, 독립 실행형)
+ *
+ * 한 번 배포하면 앱 주소(URL)는 계속 그대로입니다.
+ * 시험이 바뀌면 시험본부 화면의 [시험 전환]에 새 시험의 '결시자 현황' 구글 시트 주소만 넣으면 됩니다.
+ *
+ * 각 시험 시트에서 쓰는 것
+ *  - 초기 설정 : 시험명, 응시 학년, 입력 허용 도메인, 관리자 이메일   (없는 항목은 앱이 아래에 추가)
+ *  - 명부      : 학번 | 학년 | 반 | 번호 | 성명                     (기존 syncAll 동기화 결과)
+ *  - 일정표    : 날짜 | 교시 | 1학년 | 2학년 | 3학년                 (기존 syncAll 동기화 결과)
+ *  - 결시 입력 : 결시자 한 명당 한 줄                               (앱이 만듦)
+ *  - 제출 현황 : 학급 × 일자 × 교시별 '입력완료' / '결시없음'        (앱이 만듦)
+ *  - 로그파일  : 누가 언제 무엇을 저장했는지                         (있으면 이어 씀)
+ *
+ * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
+ *  - EXAM_SHEET_ID : 지금 사용 중인 시험 시트 ID (시험 전환 때 앱이 바꿈)
+ *  - OWNER_EMAILS  : 시험 전환을 할 수 있는 담당자 이메일 (쉼표 구분). 비워 두면 배포한 계정만.
+ */
+
+const SHEET = {
+  init: '초기 설정',
+  roster: '명부',
+  schedule: '일정표',
+  entries: '결시 입력',
+  status: '제출 현황',
+  log: '로그파일',
+};
+
+const REASONS = ['인정결', '병결', '미인정결', '기타'];
+
+const HEADERS = {
+  entries: ['시험일자', '교시', '학년', '반', '번호', '성명', '과목명', '결시 사유', '비고', '입력자', '입력 시각'],
+  status: ['시험일자', '교시', '학년', '반', '상태', '결시 인원', '제출자', '제출 시각'],
+  log: ['기록 일시', '수정자 계정', '시트명', '셀 위치', '해당 열(2행)', '이전 값', '새 값'],
+};
+
+/** 초기 설정 시트에 들어갈 앱 설정 항목. 없으면 시트 아래쪽에 이 기본값으로 추가됩니다. */
+const SETTING_ROWS = [
+  ['[결시자 앱 설정]', '', ''],
+  ['응시 학년', '1,2,3', '<== 이번 시험을 보는 학년을 쉼표로 (예: 1,2)'],
+  ['입력 허용 도메인', 'goedu.kr', '<== 이 도메인 계정이면 누구나 모든 반 입력 가능'],
+  ['관리자 이메일', '', '<== 시험본부 화면을 볼 계정, 쉼표로 여러 명'],
+];
+
+/* ───────────── 웹앱 진입 ───────────── */
+
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index').evaluate()
+    .setTitle('정기시험 결시자 현황')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** 화면이 처음 열릴 때: 사용자 역할, 시험 정보, 일정, 반 목록. */
+function getBootstrap() {
+  const email = currentEmail_();
+  const owner = isOwner_(email);
+  const id = examSheetId_();
+  if (!id) {
+    if (owner) return { email: email, isOwner: true, isAdmin: true, noExam: true };
+    throw new Error('아직 시험이 설정되지 않았습니다. 담당자에게 문의해 주세요.');
+  }
+  const ss = examSheet_();
+  const settings = getSettings_(ss);
+  const isAdmin = owner || settings.admins.indexOf(email) >= 0;
+  if (!isAdmin && !inAllowedDomain_(email, settings)) {
+    throw new Error(email + ' 계정은 입력 권한이 없습니다. 학교(' + settings.domains.join(', ') + ') 계정으로 접속해 주세요.');
+  }
+  return {
+    email: email,
+    isOwner: owner,
+    isAdmin: isAdmin,
+    examName: settings.examName || ss.getName(),
+    sheetUrl: isAdmin ? ss.getUrl() : '',
+    grades: settings.grades,
+    classes: classesByGrade_(ss, settings.grades),
+    schedule: readSchedule_(ss, settings.grades),
+    reasons: REASONS,
+  };
+}
+
+/** 한 학급의 명부와 지금까지 입력한 내용. */
+function getClassData(grade, cls) {
+  grade = Number(grade); cls = Number(cls);
+  const ss = examSheet_();
+  assertCanEdit_(ss, grade);
+  return {
+    roster: readRoster_(ss).filter(r => r.grade === grade && r.cls === cls).map(r => ({ num: r.num, name: r.name })),
+    entries: readEntries_(ss).filter(e => e.grade === grade && e.cls === cls),
+    status: readStatus_(ss).filter(s => s.grade === grade && s.cls === cls),
+  };
+}
+
+/**
+ * 한 학급 한 교시의 결시 현황을 통째로 저장합니다. list 가 비어 있으면 '결시없음'으로 제출됩니다.
+ * @param {{grade:number, cls:number, date:string, period:string, list:{num:number, reason:string, note:string}[]}} p
+ */
+function saveSlot(p) {
+  const grade = Number(p.grade), cls = Number(p.cls);
+  const ss = examSheet_();
+  const settings = assertCanEdit_(ss, grade);
+  const email = currentEmail_();
+  const slot = readSchedule_(ss, settings.grades)
+    .find(s => s.date === p.date && s.period === p.period && s.subjects[grade]);
+  if (!slot) throw new Error('해당 학년의 시험 일정에 없는 교시입니다.');
+
+  const names = {};
+  readRoster_(ss).filter(r => r.grade === grade && r.cls === cls).forEach(r => { names[r.num] = r.name; });
+  const seen = {};
+  const list = (p.list || []).map(x => {
+    const num = Number(x.num);
+    if (!names[num]) throw new Error(grade + '학년 ' + cls + '반 ' + num + '번 학생이 명부에 없습니다.');
+    if (seen[num]) throw new Error(num + '번이 두 번 입력되었습니다.');
+    if (REASONS.indexOf(x.reason) < 0) throw new Error(num + '번 학생의 결시 사유를 골라 주세요.');
+    seen[num] = true;
+    return { num: num, reason: x.reason, note: String(x.note || '').slice(0, 200) };
+  }).sort((a, b) => a.num - b.num);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const now = new Date();
+    const subject = slot.subjects[grade];
+    const same = r => r[0] === p.date && r[1] === p.period && Number(r[2]) === grade && Number(r[3]) === cls;
+    const en = ensureSheet_(ss, SHEET.entries, HEADERS.entries);
+    const before = replaceRows_(en, same, list.map(x =>
+      [p.date, p.period, grade, cls, x.num, names[x.num], subject, x.reason, x.note, email, now]));
+    const st = ensureSheet_(ss, SHEET.status, HEADERS.status);
+    replaceRows_(st, same, [[p.date, p.period, grade, cls, list.length ? '입력완료' : '결시없음', list.length, email, now]]);
+    const fmt = rows => rows.length ? rows.map(r => r[4] + '번 ' + r[7]).join(', ') : '(없음)';
+    appendLog_(ss, email, p.date + ' ' + p.period, grade + '학년 ' + cls + '반',
+      fmt(before), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : '결시없음');
+  } finally {
+    lock.releaseLock();
+  }
+  return getClassData(grade, cls);
+}
+
+/** 시험본부 화면 자료. */
+function getDashboard() {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  return { entries: readEntries_(ss), status: readStatus_(ss), updatedAt: new Date().toISOString() };
+}
+
+/**
+ * 시험 전환: 새 시험 시트 주소(또는 ID)를 받아 앱 시트를 준비하고, 앞으로 그 시트를 쓰도록 바꿉니다.
+ * 담당자(OWNER_EMAILS 또는 배포 계정)만 할 수 있습니다.
+ */
+function switchExam(urlOrId) {
+  const email = currentEmail_();
+  if (!isOwner_(email)) throw new Error('시험 전환은 담당자만 할 수 있습니다.');
+  const m = String(urlOrId || '').match(/[-\w]{25,}/);
+  if (!m) throw new Error('구글 시트 주소를 확인해 주세요.');
+  let ss;
+  try { ss = SpreadsheetApp.openById(m[0]); }
+  catch (e) { throw new Error('시트를 열 수 없습니다. 앱을 배포한 계정에 그 시트의 편집 권한이 있는지 확인해 주세요.'); }
+  const report = prepareExamSheet_(ss, email);
+  PropertiesService.getScriptProperties().setProperty('EXAM_SHEET_ID', ss.getId());
+  return report;
+}
+
+/** 지금 시험 시트를 다시 점검합니다(초기 설정을 고친 뒤 확인용). */
+function checkExam() {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  return prepareExamSheet_(ss, currentEmail_());
+}
+
+/* ───────────── 시험 시트 준비 ───────────── */
+
+function prepareExamSheet_(ss, email) {
+  const problems = [];
+  ['init', 'roster', 'schedule'].forEach(k => {
+    if (!ss.getSheetByName(SHEET[k])) problems.push("'" + SHEET[k] + "' 시트가 없습니다.");
+  });
+  if (problems.length) throw new Error(problems.join(' '));
+
+  // 초기 설정에 앱 설정 항목이 없으면 아래쪽에 추가
+  const init = ss.getSheetByName(SHEET.init);
+  const labels = init.getRange(1, 1, Math.max(init.getLastRow(), 1), 1).getDisplayValues().map(r => r[0].trim());
+  const missing = SETTING_ROWS.filter(r => labels.indexOf(r[0]) < 0).map(r => r.slice());
+  if (missing.length) {
+    missing.forEach(r => { if (r[0] === '관리자 이메일' && !r[1]) r[1] = email; });
+    init.getRange(init.getLastRow() + 2, 1, missing.length, 3).setValues(missing);
+  }
+
+  ensureSheet_(ss, SHEET.entries, HEADERS.entries)
+    .getRange('H2:H').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REASONS, true).build());
+  ensureSheet_(ss, SHEET.status, HEADERS.status);
+  ensureSheet_(ss, SHEET.log, HEADERS.log);
+
+  const settings = getSettings_(ss);
+  const classes = classesByGrade_(ss, settings.grades);
+  const schedule = readSchedule_(ss, settings.grades);
+  const entries = readEntries_(ss);
+  return {
+    examName: settings.examName || ss.getName(),
+    grades: settings.grades.map(g => ({
+      grade: g,
+      classes: (classes[g] || []).length,
+      students: readRoster_(ss).filter(r => r.grade === g).length,
+      slots: schedule.filter(s => s.subjects[g]).length,
+    })),
+    leftover: entries.length,
+    warnings: [
+      settings.grades.some(g => !(classes[g] || []).length) ? '명부에 응시 학년 학생이 없습니다. syncAll 동기화를 확인해 주세요.' : '',
+      !schedule.length ? '일정표에서 시험 교시를 찾지 못했습니다.' : '',
+      entries.length ? '결시 입력 시트에 이미 ' + entries.length + '건이 있습니다. 이전 시험 자료라면 지워 주세요.' : '',
+    ].filter(Boolean),
+  };
+}
+
+function ensureSheet_(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange('A:B').setNumberFormat('@'); // 시험일자·교시를 글자 그대로 저장(날짜로 바뀌지 않게)
+  }
+  return sh;
+}
+
+/* ───────────── 권한 ───────────── */
+
+function currentEmail_() {
+  const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (!email) throw new Error('로그인한 계정을 확인할 수 없습니다. 학교 계정으로 다시 접속해 주세요.');
+  return email;
+}
+
+function isOwner_(email) {
+  const raw = PropertiesService.getScriptProperties().getProperty('OWNER_EMAILS') || '';
+  const owners = raw.split(/[,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+  owners.push((Session.getEffectiveUser().getEmail() || '').toLowerCase());
+  return owners.indexOf(email) >= 0;
+}
+
+function inAllowedDomain_(email, settings) {
+  return settings.domains.indexOf(email.split('@')[1] || '') >= 0;
+}
+
+function assertCanEdit_(ss, grade) {
+  const email = currentEmail_();
+  const settings = getSettings_(ss);
+  if (settings.grades.indexOf(grade) < 0) throw new Error(grade + '학년은 이번 시험 응시 학년이 아닙니다.');
+  if (isOwner_(email) || settings.admins.indexOf(email) >= 0 || inAllowedDomain_(email, settings)) return settings;
+  throw new Error(email + ' 계정은 입력 권한이 없습니다. 학교(' + settings.domains.join(', ') + ') 계정으로 접속해 주세요.');
+}
+
+function assertAdmin_(ss) {
+  const email = currentEmail_();
+  if (isOwner_(email) || getSettings_(ss).admins.indexOf(email) >= 0) return;
+  throw new Error('시험본부 화면을 볼 권한이 없습니다. 초기 설정의 관리자 이메일을 확인해 주세요.');
+}
+
+/* ───────────── 읽기 ───────────── */
+
+function examSheetId_() {
+  return PropertiesService.getScriptProperties().getProperty('EXAM_SHEET_ID') || '';
+}
+
+function examSheet_() {
+  const id = examSheetId_();
+  if (!id) throw new Error('아직 시험이 설정되지 않았습니다. 시험본부 화면에서 [시험 전환]을 해 주세요.');
+  return SpreadsheetApp.openById(id);
+}
+
+/** 초기 설정 시트의 A열 항목명 → B열 값. */
+function getSettings_(ss) {
+  const sh = ss.getSheetByName(SHEET.init);
+  const map = {};
+  if (sh) sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 2).getDisplayValues()
+    .forEach(r => { const k = r[0].trim(); if (k && !(k in map)) map[k] = r[1].trim(); });
+  const list = v => String(v || '').split(/[,\s]+/).map(s => s.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+  const grades = list(map['응시 학년'] || '1,2,3').map(Number).filter(g => g >= 1 && g <= 3);
+  return {
+    examName: map['시험명'] || '',
+    grades: grades.length ? grades : [1, 2, 3],
+    domains: list(map['입력 허용 도메인'] || 'goedu.kr'),
+    admins: list(map['관리자 이메일']),
+  };
+}
+
+function readRoster_(ss) {
+  return ss.getSheetByName(SHEET.roster).getDataRange().getDisplayValues().slice(1)
+    .filter(r => r[1] && r[2] && r[3] && r[4])
+    .map(r => ({ grade: Number(r[1]), cls: Number(r[2]), num: Number(r[3]), name: r[4] }));
+}
+
+function classesByGrade_(ss, grades) {
+  const out = {};
+  readRoster_(ss).forEach(r => {
+    if (grades.indexOf(r.grade) < 0) return;
+    out[r.grade] = out[r.grade] || [];
+    if (out[r.grade].indexOf(r.cls) < 0) out[r.grade].push(r.cls);
+  });
+  Object.keys(out).forEach(g => out[g].sort((a, b) => a - b));
+  return out;
+}
+
+/**
+ * 일정표 → [{date, period, subjects:{1:'과목',2:'과목'}}]
+ * 날짜는 하루의 첫 줄에만 있으므로 아래 줄로 이어 받습니다. 과목이 빈 칸이면 그 학년은 시험이 없는 교시입니다.
+ */
+function readSchedule_(ss, grades) {
+  const rows = ss.getSheetByName(SHEET.schedule).getDataRange().getDisplayValues();
+  const out = [];
+  let date = '';
+  rows.slice(1).forEach(r => {
+    if (r[0] && /\d/.test(r[0])) date = r[0].trim();
+    const period = (r[1] || '').trim();
+    if (!date || !/교시/.test(period)) return;
+    const subjects = {};
+    grades.forEach(g => {
+      const v = (r[1 + g] || '').replace(/\s*\n\s*/g, ' ').trim();
+      if (v) subjects[g] = v;
+    });
+    if (Object.keys(subjects).length) out.push({ date: date, period: period, subjects: subjects });
+  });
+  return out;
+}
+
+function readEntries_(ss) {
+  const sh = ss.getSheetByName(SHEET.entries);
+  if (!sh) return [];
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(r => ({
+    date: r[0], period: r[1], grade: Number(r[2]), cls: Number(r[3]), num: Number(r[4]),
+    name: r[5], subject: r[6], reason: r[7], note: r[8], by: r[9], at: r[10],
+  }));
+}
+
+function readStatus_(ss) {
+  const sh = ss.getSheetByName(SHEET.status);
+  if (!sh) return [];
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(r => ({
+    date: r[0], period: r[1], grade: Number(r[2]), cls: Number(r[3]),
+    state: r[4], count: Number(r[5]), by: r[6], at: r[7],
+  }));
+}
+
+/* ───────────── 쓰기 ───────────── */
+
+/** match(row)가 참인 줄을 지우고 newRows 를 끝에 붙입니다. 지운 줄들을 돌려줍니다. */
+function replaceRows_(sh, match, newRows) {
+  const values = sh.getDataRange().getDisplayValues();
+  const removed = [];
+  for (let i = values.length - 1; i >= 1; i--) {
+    if (match(values[i])) { removed.unshift(values[i]); sh.deleteRow(i + 1); }
+  }
+  if (newRows.length) sh.getRange(sh.getLastRow() + 1, 1, newRows.length, newRows[0].length).setValues(newRows);
+  return removed;
+}
+
+function appendLog_(ss, email, where, col, before, after) {
+  const sh = ss.getSheetByName(SHEET.log);
+  if (!sh) return;
+  const ts = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+  sh.appendRow([ts, email, SHEET.entries, where, col, before, after]);
+}
