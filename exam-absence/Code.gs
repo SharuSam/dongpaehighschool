@@ -10,7 +10,7 @@
  *  - 일정표    : 날짜 | 교시 | 1학년 | 2학년 | 3학년                 (기존 syncAll 동기화 결과)
  *  - 결시 입력 : 결시자 한 명당 한 줄                               (앱이 만듦)
  *  - 제출 현황 : 학급 × 일자 × 교시별 '입력완료' / '결시없음'        (앱이 만듦)
- *  - 로그파일  : 누가 언제 무엇을 저장했는지                         (있으면 이어 씀)
+ *  - 앱 기록   : 누가 언제 무엇을 저장했는지                         (앱이 만듦)
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - EXAM_SHEET_ID : 지금 사용 중인 시험 시트 ID (시험 전환 때 앱이 바꿈)
@@ -23,7 +23,7 @@ const SHEET = {
   schedule: '일정표',
   entries: '결시 입력',
   status: '제출 현황',
-  log: '로그파일',
+  log: '앱 기록',
 };
 
 const REASONS = ['인정결', '병결', '미인정결', '기타'];
@@ -31,7 +31,7 @@ const REASONS = ['인정결', '병결', '미인정결', '기타'];
 const HEADERS = {
   entries: ['시험일자', '교시', '학년', '반', '번호', '성명', '과목명', '결시 사유', '비고', '입력자', '입력 시각'],
   status: ['시험일자', '교시', '학년', '반', '상태', '결시 인원', '제출자', '제출 시각'],
-  log: ['기록 일시', '수정자 계정', '시트명', '셀 위치', '해당 열(2행)', '이전 값', '새 값'],
+  log: ['기록 일시', '계정', '일자·교시', '학급', '이전 값', '새 값'],
 };
 
 /** 초기 설정 시트에 들어갈 앱 설정 항목. 없으면 시트 아래쪽에 이 기본값으로 추가됩니다. */
@@ -179,9 +179,17 @@ function prepareExamSheet_(ss, email) {
   const init = ss.getSheetByName(SHEET.init);
   const labels = init.getRange(1, 1, Math.max(init.getLastRow(), 1), 1).getDisplayValues().map(r => r[0].trim());
   const missing = SETTING_ROWS.filter(r => labels.indexOf(r[0]) < 0).map(r => r.slice());
+  let settingWarning = '';
   if (missing.length) {
     missing.forEach(r => { if (r[0] === '관리자 이메일' && !r[1]) r[1] = email; });
-    init.getRange(init.getLastRow() + 2, 1, missing.length, 3).setValues(missing);
+    try {
+      init.getRange(init.getLastRow() + 2, 1, missing.length, 3).setValues(missing);
+    } catch (e) {
+      // 초기 설정 시트가 보호되어 있으면 앱 계정이 쓸 수 없음 → 기본값으로 동작하고 안내
+      settingWarning = "초기 설정 시트가 보호되어 있어 앱 설정 항목을 추가하지 못했습니다. 시트 담당자가 A열에 '"
+        + missing.filter(r => r[1] !== '').map(r => r[0] + "'(예: " + r[1] + ')').join(", '")
+        + ' 를 직접 추가해 주세요. 그 전까지는 기본값(응시 학년 1,2,3 / goedu.kr)으로 동작합니다.';
+    }
   }
 
   ensureSheet_(ss, SHEET.entries, HEADERS.entries)
@@ -203,6 +211,7 @@ function prepareExamSheet_(ss, email) {
     })),
     leftover: entries.length,
     warnings: [
+      settingWarning,
       settings.grades.some(g => !(classes[g] || []).length) ? '명부에 응시 학년 학생이 없습니다. syncAll 동기화를 확인해 주세요.' : '',
       !schedule.length ? '일정표에서 시험 교시를 찾지 못했습니다.' : '',
       entries.length ? '결시 입력 시트에 이미 ' + entries.length + '건이 있습니다. 이전 시험 자료라면 지워 주세요.' : '',
@@ -353,8 +362,7 @@ function replaceRows_(sh, match, newRows) {
 }
 
 function appendLog_(ss, email, where, col, before, after) {
-  const sh = ss.getSheetByName(SHEET.log);
-  if (!sh) return;
+  const sh = ensureSheet_(ss, SHEET.log, HEADERS.log);
   const ts = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
-  sh.appendRow([ts, email, SHEET.entries, where, col, before, after]);
+  sh.appendRow([ts, email, where, col, before, after]);
 }

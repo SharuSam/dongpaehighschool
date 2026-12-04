@@ -261,7 +261,7 @@ $('tabT').onclick=()=>tab(false);$('tabH').onclick=()=>tab(true);
 call('getBootstrap').then(b=>{B=b;$('loading').hidden=true;$('head').hidden=false;
   $('who').textContent=b.email+(b.isAdmin?' · 관리자':'');
   if(b.noExam){$('examName').textContent='시험이 아직 설정되지 않았어요';$('viewH').hidden=false;$('ownerPanel').hidden=false;
-    ['kpis','bar','names','sum','matrix'].forEach(id=>$(id).innerHTML='');return;}
+    [...$('viewH').children].forEach(el=>{if(el.id!=='ownerPanel')el.hidden=true;});return;}
   $('examName').textContent=b.examName;
   $('gSel').innerHTML=b.grades.map(x=>`<option value="${x}">${x}학년</option>`).join('');
   const saved=(store.get('absence.class')||'').split('-').map(Number);
