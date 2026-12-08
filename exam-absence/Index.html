@@ -516,7 +516,7 @@ call('getBootstrap',{grade:PREF[0]||0,cls:PREF[1]||0}).then(async b=>{B=b;BOOT=b
     $('tabs').hidden=false;
     $('fDay').innerHTML='<option value="">전체</option>'+[...new Set(b.schedule.map(s=>s.date))].map(d=>`<option>${esc(d)}</option>`).join('');
     $('fGr').innerHTML='<option value="0">전체</option>'+b.grades.map(x=>`<option value="${x}">${x}학년</option>`).join('');
-    $('regPanel').hidden=false;$('electPanel').hidden=false;renderReg(b.teachers);
+    $('regPanel').hidden=false;renderReg(b.teachers);
     $('adminPanel').hidden=false;renderAdmins(b.admins);
   }else{
     if(b.me)return enter(b.me);

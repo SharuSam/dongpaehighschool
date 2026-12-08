@@ -769,6 +769,7 @@ function appendLog_(ss, email, where, col, before, after) {
  * 일정표의 과목명(예: '경제/지구시스템과학')과 맞춰, 그 교시엔 해당 과목 학생 번호만 담임 화면에 보여 줍니다.
  * 과목명을 찾지 못한 교시나 파일이 없는 학년은 전체 번호를 보여 줍니다. */
 const ELECT_TTL = 21600;
+const ELECT_ON = false; // 2026-12-09 사용자 요청으로 끔: 모든 교시에 전체 번호 표시
 
 function electives_(ss) {
   return memo_('elect:' + ss.getId(), () => {
@@ -906,6 +907,7 @@ function matchSubjects_(slotSubject, subjects) {
 
 /** 한 학급의 교시별 응시 번호: {'날짜|교시': [번호…]}. 필터가 필요 없는 교시는 빠짐. */
 function pickFor_(ss, grade, cls) {
+  if (!ELECT_ON) return {};
   try {
     const t = electives_(ss).grades[grade];
     if (!t || !t.subjects || !t.subjects.length) return {};
@@ -955,6 +957,8 @@ function getElectives(reload) {
 
 /** 편집기에서 한 번 실행: 드라이브 읽기 권한을 승인하고, 선택과목 파일 인식 결과를 실행 로그에 보여 줍니다. */
 function checkElectives() {
+  // 드라이브 권한을 빼고 승인했으면 여기서 권한 창을 다시 띄움
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ['https:' + '//www.googleapis.com/auth/drive.readonly']);
   const r = getElectives(true);
   console.log(JSON.stringify(r, null, 1));
   return r;
