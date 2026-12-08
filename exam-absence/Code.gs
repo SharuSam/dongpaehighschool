@@ -34,6 +34,32 @@ const SHEET = {
 
 const REASONS = ['인정결', '병결', '미인정결', '기타'];
 
+/* ───────────── 속도: 한 번의 요청 안에서 같은 시트를 다시 읽지 않도록 기억 ─────────────
+ * Apps Script 는 요청마다 새로 실행되므로 이 객체는 한 요청 동안만 살아 있습니다.
+ * 명부·일정표·초기 설정은 자주 바뀌지 않아 CacheService 에도 5분 동안 담아 둡니다(시트를 열지 않고 바로 씀). */
+const MEMO_ = {};
+function memo_(key, fn) {
+  if (!(key in MEMO_)) MEMO_[key] = fn();
+  return MEMO_[key];
+}
+const CACHE_TTL = 300;
+function cached_(ss, name, fn) {
+  return memo_('c:' + ss.getId() + ':' + name, () => {
+    const key = 'v1:' + ss.getId() + ':' + name;
+    const cache = CacheService.getScriptCache();
+    try { const hit = cache.get(key); if (hit) return JSON.parse(hit); } catch (e) {}
+    const val = fn();
+    try { cache.put(key, JSON.stringify(val), CACHE_TTL); } catch (e) { /* 100KB 넘으면 캐시 생략 */ }
+    return val;
+  });
+}
+/** 초기 설정·명부·일정표 캐시 비우기(시험 전환·시트 점검 때). */
+function clearCache_(id) {
+  if (!id) return;
+  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule'].map(n => 'v1:' + id + ':' + n));
+  Object.keys(MEMO_).forEach(k => { if (k.indexOf('c:') === 0) delete MEMO_[k]; });
+}
+
 const HEADERS = {
   entries: ['시험일자', '교시', '학년', '반', '번호', '성명', '과목명', '결시 사유', '비고', '입력자', '입력 시각'],
   status: ['시험일자', '교시', '학년', '반', '상태', '결시 인원', '제출자', '제출 시각'],
@@ -102,7 +128,7 @@ function registerTeacher(p) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (readTeachers_(ss).some(t => t.grade === grade && t.cls === cls)) {
+    if (readTeachersRaw_(ss).some(t => t.grade === grade && t.cls === cls)) {
       throw new Error(grade + '학년 ' + cls + '반은 이미 등록되어 있습니다. [비밀번호로 접속]을 이용하거나, 비밀번호를 잊었다면 시험본부(관리자)에 등록 해제를 요청해 주세요.');
     }
     const salt = Utilities.getUuid();
@@ -149,9 +175,9 @@ function resetTeacher(grade, cls) {
   assertAdmin_(ss);
   grade = Number(grade); cls = Number(cls);
   const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
-  const removed = replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, []);
+  const removed = replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, []).removed;
   appendLog_(ss, currentEmail_(), '담임 등록 해제', grade + '학년 ' + cls + '반', removed.map(r => r[2]).join(', '), '');
-  return readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at }));
+  return readTeachersRaw_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at }));
 }
 
 function sessionFor_(t) {
@@ -174,13 +200,19 @@ function hash_(s) {
 }
 
 function sign_(s) {
-  const props = PropertiesService.getScriptProperties();
-  let secret = props.getProperty('APP_SECRET');
-  if (!secret) { secret = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('APP_SECRET', secret); }
+  const secret = memo_('secret', () => {
+    const props = PropertiesService.getScriptProperties();
+    let v = props.getProperty('APP_SECRET');
+    if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('APP_SECRET', v); }
+    return v;
+  });
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret)).replace(/=+$/, '');
 }
 
 function readTeachers_(ss) {
+  return memo_('teachers:' + ss.getId(), () => readTeachersRaw_(ss));
+}
+function readTeachersRaw_(ss) {
   const sh = ss.getSheetByName(SHEET.teachers);
   if (!sh) return [];
   return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && r[1] && r[3]).map(r => ({
@@ -194,10 +226,14 @@ function getClassData(grade, cls, token) {
   const ss = examSheet_();
   assertCanEdit_(ss, grade, cls, token);
   return {
-    roster: readRoster_(ss).filter(r => r.grade === grade && r.cls === cls).map(r => ({ num: r.num, name: r.name })),
+    roster: rosterOf_(ss, grade, cls),
     entries: readEntries_(ss).filter(e => e.grade === grade && e.cls === cls),
     status: readStatus_(ss).filter(s => s.grade === grade && s.cls === cls),
   };
+}
+
+function rosterOf_(ss, grade, cls) {
+  return readRoster_(ss).filter(r => r.grade === grade && r.cls === cls).map(r => ({ num: r.num, name: r.name }));
 }
 
 /**
@@ -213,8 +249,9 @@ function saveSlot(p) {
     .find(s => s.date === p.date && s.period === p.period && s.subjects[grade]);
   if (!slot) throw new Error('해당 학년의 시험 일정에 없는 교시입니다.');
 
+  const roster = rosterOf_(ss, grade, cls);
   const names = {};
-  readRoster_(ss).filter(r => r.grade === grade && r.cls === cls).forEach(r => { names[r.num] = r.name; });
+  roster.forEach(r => { names[r.num] = r.name; });
   const seen = {};
   const list = (p.list || []).map(x => {
     const num = Number(x.num);
@@ -225,27 +262,32 @@ function saveSlot(p) {
     return { num: num, reason: x.reason, note: String(x.note || '').slice(0, 200) };
   }).sort((a, b) => a.num - b.num);
 
+  const who = isPrivileged_(ss, email, settings) ? email : email + ' (' + (teacherFromToken_(ss, p.token) || {}).name + ')';
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
+  let en, st;
   try {
-    const now = new Date();
+    const now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
     const subject = slot.subjects[grade];
     const same = r => r[0] === p.date && r[1] === p.period && Number(r[2]) === grade && Number(r[3]) === cls;
-    const en = ensureSheet_(ss, SHEET.entries, HEADERS.entries);
-    const before = replaceRows_(en, same, list.map(x =>
+    en = replaceRows_(ensureSheet_(ss, SHEET.entries, HEADERS.entries), same, list.map(x =>
       [p.date, p.period, grade, cls, x.num, names[x.num], subject, x.reason, x.note, email, now]));
-    const st = ensureSheet_(ss, SHEET.status, HEADERS.status);
     // clear: 마지막 학생을 지워 명단이 비면 '결시없음'이 아니라 미입력 상태로 되돌림
-    replaceRows_(st, same, (p.clear && !list.length) ? [] :
+    st = replaceRows_(ensureSheet_(ss, SHEET.status, HEADERS.status), same, (p.clear && !list.length) ? [] :
       [[p.date, p.period, grade, cls, list.length ? '입력완료' : '결시없음', list.length, email, now]]);
     const fmt = rows => rows.length ? rows.map(r => r[4] + '번 ' + r[7]).join(', ') : '(없음)';
-    const who = isPrivileged_(ss, email, settings) ? email : email + ' (' + (teacherFromToken_(ss, p.token) || {}).name + ')';
     appendLog_(ss, who, p.date + ' ' + p.period, grade + '학년 ' + cls + '반',
-      fmt(before), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : '결시없음');
+      fmt(en.removed), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : '결시없음');
   } finally {
     lock.releaseLock();
   }
-  return getClassData(grade, cls, p.token);
+  // 방금 읽고 쓴 내용으로 바로 돌려줌(시트를 다시 읽지 않음)
+  const mineRow = r => Number(r[2]) === grade && Number(r[3]) === cls;
+  return {
+    roster: roster,
+    entries: en.rows.filter(r => r[0] && mineRow(r)).map(entryFromRow_),
+    status: st.rows.filter(r => r[0] && mineRow(r)).map(statusFromRow_),
+  };
 }
 
 /** 시험본부 화면 자료. */
@@ -267,6 +309,7 @@ function switchExam(urlOrId) {
   let ss;
   try { ss = SpreadsheetApp.openById(m[0]); }
   catch (e) { throw new Error('시트를 열 수 없습니다. 앱을 배포한 계정에 그 시트의 편집 권한이 있는지 확인해 주세요.'); }
+  clearCache_(ss.getId());
   const report = prepareExamSheet_(ss, email);
   copyTeachersFrom_(examSheetId_(), ss);
   PropertiesService.getScriptProperties().setProperty('EXAM_SHEET_ID', ss.getId());
@@ -277,6 +320,7 @@ function switchExam(urlOrId) {
 function checkExam() {
   const ss = examSheet_();
   assertAdmin_(ss);
+  clearCache_(ss.getId());
   return prepareExamSheet_(ss, currentEmail_());
 }
 
@@ -298,6 +342,7 @@ function prepareExamSheet_(ss, email) {
     missing.forEach(r => { if (r[0] === '관리자 이메일' && !r[1]) r[1] = email; });
     try {
       init.getRange(init.getLastRow() + 2, 1, missing.length, 3).setValues(missing);
+      clearCache_(ss.getId());
     } catch (e) {
       // 초기 설정 시트가 보호되어 있으면 앱 계정이 쓸 수 없음 → 기본값으로 동작하고 안내
       settingWarning = "초기 설정 시트가 보호되어 있어 앱 설정 항목을 추가하지 못했습니다. 시트 담당자가 A열에 '"
@@ -358,15 +403,18 @@ function ensureSheet_(ss, name, headers) {
 /* ───────────── 권한 ───────────── */
 
 function currentEmail_() {
-  const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
+  const email = memo_('email', () => (Session.getActiveUser().getEmail() || '').toLowerCase());
   if (!email) throw new Error('로그인한 계정을 확인할 수 없습니다. 학교 계정으로 다시 접속해 주세요.');
   return email;
 }
 
 function isOwner_(email) {
-  const raw = PropertiesService.getScriptProperties().getProperty('OWNER_EMAILS') || '';
-  const owners = raw.split(/[,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
-  owners.push((Session.getEffectiveUser().getEmail() || '').toLowerCase());
+  const owners = memo_('owners', () => {
+    const raw = PropertiesService.getScriptProperties().getProperty('OWNER_EMAILS') || '';
+    const o = raw.split(/[,\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+    o.push((Session.getEffectiveUser().getEmail() || '').toLowerCase());
+    return o;
+  });
   return owners.indexOf(email) >= 0;
 }
 
@@ -412,15 +460,18 @@ function examSheetId_() {
 function examSheet_() {
   const id = examSheetId_();
   if (!id) throw new Error('아직 시험이 설정되지 않았습니다. 시험본부 화면에서 [시험 전환]을 해 주세요.');
-  return SpreadsheetApp.openById(id);
+  return memo_('ss', () => SpreadsheetApp.openById(id));
 }
 
 /** 초기 설정 시트의 A열 항목명 → B열 값. */
 function getSettings_(ss) {
-  const sh = ss.getSheetByName(SHEET.init);
-  const map = {};
-  if (sh) sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 2).getDisplayValues()
-    .forEach(r => { const k = r[0].trim(); if (k && !(k in map)) map[k] = r[1].trim(); });
+  const map = cached_(ss, 'settings', () => {
+    const sh = ss.getSheetByName(SHEET.init);
+    const m = {};
+    if (sh) sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 2).getDisplayValues()
+      .forEach(r => { const k = r[0].trim(); if (k && !(k in m)) m[k] = r[1].trim(); });
+    return m;
+  });
   const list = v => String(v || '').split(/[,\s]+/).map(s => s.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
   const grades = list(map['응시 학년'] || '1,2,3').map(Number).filter(g => g >= 1 && g <= 3);
   return {
@@ -432,9 +483,11 @@ function getSettings_(ss) {
 }
 
 function readRoster_(ss) {
-  return ss.getSheetByName(SHEET.roster).getDataRange().getDisplayValues().slice(1)
-    .filter(r => r[1] && r[2] && r[3] && r[4])
-    .map(r => ({ grade: Number(r[1]), cls: Number(r[2]), num: Number(r[3]), name: r[4] }));
+  return memo_('roster:' + ss.getId(), () => cached_(ss, 'roster', () =>
+    ss.getSheetByName(SHEET.roster).getDataRange().getDisplayValues().slice(1)
+      .filter(r => r[1] && r[2] && r[3] && r[4])
+      .map(r => [Number(r[1]), Number(r[2]), Number(r[3]), r[4]]))
+    .map(r => ({ grade: r[0], cls: r[1], num: r[2], name: r[3] })));
 }
 
 function classesByGrade_(ss, grades) {
@@ -453,7 +506,8 @@ function classesByGrade_(ss, grades) {
  * 날짜는 하루의 첫 줄에만 있으므로 아래 줄로 이어 받습니다. 과목이 빈 칸이면 그 학년은 시험이 없는 교시입니다.
  */
 function readSchedule_(ss, grades) {
-  const rows = ss.getSheetByName(SHEET.schedule).getDataRange().getDisplayValues();
+  const rows = cached_(ss, 'schedule', () => ss.getSheetByName(SHEET.schedule).getDataRange().getDisplayValues()
+    .map(r => r.slice(0, 5)));
   const out = [];
   let date = '';
   rows.slice(1).forEach(r => {
@@ -473,32 +527,57 @@ function readSchedule_(ss, grades) {
 function readEntries_(ss) {
   const sh = ss.getSheetByName(SHEET.entries);
   if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(r => ({
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(entryFromRow_);
+}
+
+function entryFromRow_(r) {
+  return {
     date: r[0], period: r[1], grade: Number(r[2]), cls: Number(r[3]), num: Number(r[4]),
     name: r[5], subject: r[6], reason: r[7], note: r[8], by: r[9], at: r[10],
-  }));
+  };
 }
 
 function readStatus_(ss) {
   const sh = ss.getSheetByName(SHEET.status);
   if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(r => ({
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(statusFromRow_);
+}
+
+function statusFromRow_(r) {
+  return {
     date: r[0], period: r[1], grade: Number(r[2]), cls: Number(r[3]),
     state: r[4], count: Number(r[5]), by: r[6], at: r[7],
-  }));
+  };
 }
 
 /* ───────────── 쓰기 ───────────── */
 
-/** match(row)가 참인 줄을 지우고 newRows 를 끝에 붙입니다. 지운 줄들을 돌려줍니다. */
+/**
+ * match(row)가 참인 줄을 지우고 newRows 를 끝에 붙입니다.
+ * 줄을 하나씩 지우면(deleteRow) 아주 느려서, 첫 일치 줄부터 끝까지를 한 번에 다시 씁니다.
+ * @return {{removed: string[][], rows: string[][]}} 지운 줄들, 저장 뒤 시트의 데이터 줄(머리글 제외, 글자값)
+ */
 function replaceRows_(sh, match, newRows) {
-  const values = sh.getDataRange().getDisplayValues();
-  const removed = [];
-  for (let i = values.length - 1; i >= 1; i--) {
-    if (match(values[i])) { removed.unshift(values[i]); sh.deleteRow(i + 1); }
+  const range = sh.getDataRange();
+  const shown = range.getDisplayValues();
+  const width = Math.max(shown[0].length, newRows.length ? newRows[0].length : 0);
+  const pad = r => { const x = r.slice(); while (x.length < width) x.push(''); return x; };
+  const add = newRows.map(r => pad(r.map(v => v === null || v === undefined ? '' : v)));
+  const first = shown.findIndex((r, i) => i >= 1 && match(r));
+  const removed = shown.filter((r, i) => i >= 1 && match(r));
+  if (first < 0) {
+    if (add.length) sh.getRange(shown.length + 1, 1, add.length, width).setValues(add);
+  } else {
+    // 첫 일치 줄 아래만 다시 씀. 원래 값(getValues)을 써야 날짜·숫자 서식이 그대로 유지됨
+    const raw = sh.getRange(first + 1, 1, shown.length - first, width).getValues();
+    const tail = raw.filter((r, i) => !match(shown[first + i])).concat(add);
+    const old = shown.length - first;
+    if (tail.length) sh.getRange(first + 1, 1, tail.length, width).setValues(tail);
+    if (old > tail.length) sh.getRange(first + 1 + tail.length, 1, old - tail.length, width).clearContent();
   }
-  if (newRows.length) sh.getRange(sh.getLastRow() + 1, 1, newRows.length, newRows[0].length).setValues(newRows);
-  return removed;
+  const rows = shown.slice(1).filter(r => !match(r)).map(pad)
+    .concat(add.map(r => r.map(v => String(v))));
+  return { removed: removed, rows: rows };
 }
 
 function appendLog_(ss, email, where, col, before, after) {

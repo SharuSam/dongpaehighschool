@@ -289,10 +289,11 @@ $('list').onclick=async e=>{const b=e.target.closest('.x');if(!b)return;const x=
   if(!next.length){hint('명단이 비면 미입력 상태가 돼요. 결시자가 없으면 위의 [결시자 없음으로 제출]을 눌러 주세요.');}
   await save(next,`${x.num}번을 명단에서 뺐어요.`,!next.length);};
 async function save(list,msg,clear){const s=cur();if(!s)return false;
-  const btns=['addBtn','noneBtn','sameBtn'];btns.forEach(id=>$(id).disabled=true);hint('저장 중…');let ok=false;
+  const btns=['addBtn','noneBtn','sameBtn'];btns.forEach(id=>$(id).disabled=true);let ok=false;
+  const prev=draft;draft=list.map(x=>({...x,name:x.name||nameOf(x.num)}));renderT();hint('저장 중… (화면에는 먼저 반영했어요)');
   try{CD=await call('saveSlot',{token:token(),grade:g(),cls:c(),date:s.date,period:s.period,clear:!!clear,list:list.map(x=>({num:x.num,reason:x.reason,note:x.note}))});
     loadDraft();hint(msg||(list.length?`${list.length}명 등록했어요.`:'결시자 없음으로 제출했어요.'));ok=true;}
-  catch(e){hint(e,true);}
+  catch(e){draft=prev;hint('저장하지 못했어요: '+e,true);}
   btns.forEach(id=>$(id).disabled=false);renderT();return ok;}
 $('noneBtn').onclick=()=>{const s=cur();if(!s)return;
   if(draft.length&&!$('noneBtn').dataset.sure){$('noneBtn').dataset.sure='1';return hint(`명단에 ${draft.length}명이 있어요. 모두 지우고 결시자 없음으로 제출하려면 한 번 더 누르세요.`,true);}
