@@ -61,6 +61,7 @@ h2{font-size:17px;font-weight:800;margin:0 0 10px;color:#111;letter-spacing:-.5p
 .nums button{font:inherit;font-size:15px;font-weight:700;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
 .nums button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
 .nums button.in{background:var(--soft);color:var(--mut);text-decoration:line-through}
+.notice{background:#fff8ef;border:1px solid #ffd9b0;color:#8a4a00;border-radius:12px;padding:10px 12px;font-size:13px;margin:4px 0 4px;line-height:1.6}.notice b{color:#8a4a00}
 .pickNote{margin:0 0 4px;color:var(--teal)}.pickNote b{color:var(--teal)}
 .picked{margin:2px 0;font-size:15px;color:var(--mut)}.picked b{color:var(--ink)}
 input,select{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
@@ -164,6 +165,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
     </details>
     <p class="hint" id="hint"></p>
     <hr class="sep">
+    <div class="notice"><b>입력 안내</b><br>· 선택과목 시험은 <b>그 과목을 선택한 학생</b>만 결시자 현황을 입력해요.<br>· <b>자습 시간</b>은 결시자 현황을 입력하지 않아요.</div>
     <p class="step">① 일자·교시 선택</p>
     <div class="slots" id="slots"></div>
     <div class="subj" id="subj"></div>
