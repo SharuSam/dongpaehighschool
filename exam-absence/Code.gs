@@ -11,10 +11,15 @@
  *  - 결시 입력 : 결시자 한 명당 한 줄                               (앱이 만듦)
  *  - 제출 현황 : 학급 × 일자 × 교시별 '입력완료' / '결시없음'        (앱이 만듦)
  *  - 앱 기록   : 누가 언제 무엇을 저장했는지                         (앱이 만듦)
+ *  - 담임 등록 : 학년 | 반 | 교사명 | 비밀번호(암호화) | ...         (앱이 만듦, 시험 전환 때 이전 시트에서 복사)
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - EXAM_SHEET_ID : 지금 사용 중인 시험 시트 ID (시험 전환 때 앱이 바꿈)
  *  - OWNER_EMAILS  : 시험 전환을 할 수 있는 담당자 이메일 (쉼표 구분). 비워 두면 배포한 계정만.
+ *  - APP_SECRET    : 로그인 유지용 서명 키 (앱이 자동으로 만듦, 지우면 모든 담임이 다시 로그인)
+ *
+ * 담임 권한: 처음 접속할 때 학년·반·교사명·비밀번호 4자리를 등록하면, 그 뒤로는 그 반만 입력할 수 있습니다.
+ * 관리자(초기 설정의 관리자 이메일)는 모든 반을 입력할 수 있고, 시험본부 화면에서 등록을 해제할 수 있습니다.
  */
 
 const SHEET = {
@@ -24,6 +29,7 @@ const SHEET = {
   entries: '결시 입력',
   status: '제출 현황',
   log: '앱 기록',
+  teachers: '담임 등록',
 };
 
 const REASONS = ['인정결', '병결', '미인정결', '기타'];
@@ -32,13 +38,14 @@ const HEADERS = {
   entries: ['시험일자', '교시', '학년', '반', '번호', '성명', '과목명', '결시 사유', '비고', '입력자', '입력 시각'],
   status: ['시험일자', '교시', '학년', '반', '상태', '결시 인원', '제출자', '제출 시각'],
   log: ['기록 일시', '계정', '일자·교시', '학급', '이전 값', '새 값'],
+  teachers: ['학년', '반', '교사명', '비밀번호 해시', '솔트', '등록 계정', '등록 시각'],
 };
 
 /** 초기 설정 시트에 들어갈 앱 설정 항목. 없으면 시트 아래쪽에 이 기본값으로 추가됩니다. */
 const SETTING_ROWS = [
   ['[결시자 앱 설정]', '', ''],
   ['응시 학년', '1,2,3', '<== 이번 시험을 보는 학년을 쉼표로 (예: 1,2)'],
-  ['입력 허용 도메인', 'goedu.kr', '<== 이 도메인 계정이면 누구나 모든 반 입력 가능'],
+  ['입력 허용 도메인', 'goedu.kr', '<== 이 도메인 계정만 담임 등록·입력 가능'],
   ['관리자 이메일', '', '<== 시험본부 화면을 볼 계정, 쉼표로 여러 명'],
 ];
 
@@ -75,14 +82,117 @@ function getBootstrap() {
     classes: classesByGrade_(ss, settings.grades),
     schedule: readSchedule_(ss, settings.grades),
     reasons: REASONS,
+    registered: readTeachers_(ss).map(t => t.grade + '-' + t.cls),
+    teachers: isAdmin ? readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at })) : [],
   };
 }
 
+/* ───────────── 담임 등록·로그인 ───────────── */
+
+/** 담임 등록: 학년·반·교사명·비밀번호 4자리. 이미 등록된 반이면 거절합니다. */
+function registerTeacher(p) {
+  const ss = examSheet_();
+  const grade = Number(p.grade), cls = Number(p.cls);
+  const name = String(p.name || '').trim().slice(0, 20);
+  const pin = String(p.pin || '');
+  assertCanEdit_(ss, grade, cls, null, true);
+  if (!(classesByGrade_(ss, getSettings_(ss).grades)[grade] || []).includes(cls)) throw new Error('명부에 없는 학급입니다.');
+  if (!name) throw new Error('교사명을 입력해 주세요.');
+  if (!/^\d{4}$/.test(pin)) throw new Error('비밀번호는 숫자 4자리로 입력해 주세요.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (readTeachers_(ss).some(t => t.grade === grade && t.cls === cls)) {
+      throw new Error(grade + '학년 ' + cls + '반은 이미 등록되어 있습니다. [비밀번호로 접속]을 이용하거나, 비밀번호를 잊었다면 시험본부(관리자)에 등록 해제를 요청해 주세요.');
+    }
+    const salt = Utilities.getUuid();
+    const at = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
+    sh.appendRow([grade, cls, name, hash_(salt + pin), salt, currentEmail_(), at]);
+    appendLog_(ss, currentEmail_(), '담임 등록', grade + '학년 ' + cls + '반', '', name);
+    return sessionFor_({ grade: grade, cls: cls, name: name, at: at });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 비밀번호로 접속. 5번 틀리면 10분 동안 그 반 접속을 막습니다. */
+function loginTeacher(p) {
+  const ss = examSheet_();
+  const grade = Number(p.grade), cls = Number(p.cls);
+  assertCanEdit_(ss, grade, cls, null, true);
+  const t = readTeachers_(ss).find(x => x.grade === grade && x.cls === cls);
+  if (!t) throw new Error(grade + '학년 ' + cls + '반은 아직 등록되지 않았습니다. [담임교사 등록]을 먼저 해 주세요.');
+  const cache = CacheService.getScriptCache();
+  const key = 'fail-' + grade + '-' + cls;
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= 5) throw new Error('비밀번호를 여러 번 틀려 10분 동안 접속이 막혔습니다. 잠시 후 다시 시도해 주세요.');
+  if (hash_(t.salt + String(p.pin || '')) !== t.hash) {
+    cache.put(key, String(fails + 1), 600);
+    throw new Error('비밀번호가 맞지 않습니다. (' + (fails + 1) + '/5)');
+  }
+  cache.remove(key);
+  return sessionFor_(t);
+}
+
+/** 저장해 둔 로그인 정보가 아직 유효한지 확인합니다. */
+function verifyTeacher(token) {
+  const ss = examSheet_();
+  const t = teacherFromToken_(ss, token);
+  if (!t) throw new Error('다시 로그인해 주세요.');
+  return { grade: t.grade, cls: t.cls, name: t.name };
+}
+
+/** 관리자: 담임 등록 해제(비밀번호 분실 등). */
+function resetTeacher(grade, cls) {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  grade = Number(grade); cls = Number(cls);
+  const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
+  const removed = replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, []);
+  appendLog_(ss, currentEmail_(), '담임 등록 해제', grade + '학년 ' + cls + '반', removed.map(r => r[2]).join(', '), '');
+  return readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at }));
+}
+
+function sessionFor_(t) {
+  const body = [t.grade, t.cls, t.at].join('|');
+  return { token: body + '|' + sign_(body), grade: t.grade, cls: t.cls, name: t.name };
+}
+
+function teacherFromToken_(ss, token) {
+  const parts = String(token || '').split('|');
+  if (parts.length !== 4) return null;
+  const body = parts.slice(0, 3).join('|');
+  if (sign_(body) !== parts[3]) return null;
+  const grade = Number(parts[0]), cls = Number(parts[1]);
+  // 등록 시각까지 같아야 유효 → 등록 해제·재등록하면 예전 로그인은 무효
+  return readTeachers_(ss).find(t => t.grade === grade && t.cls === cls && t.at === parts[2]) || null;
+}
+
+function hash_(s) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8));
+}
+
+function sign_(s) {
+  const props = PropertiesService.getScriptProperties();
+  let secret = props.getProperty('APP_SECRET');
+  if (!secret) { secret = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('APP_SECRET', secret); }
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret)).replace(/=+$/, '');
+}
+
+function readTeachers_(ss) {
+  const sh = ss.getSheetByName(SHEET.teachers);
+  if (!sh) return [];
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && r[1] && r[3]).map(r => ({
+    grade: Number(r[0]), cls: Number(r[1]), name: r[2], hash: r[3], salt: r[4], by: r[5], at: r[6],
+  }));
+}
+
 /** 한 학급의 명부와 지금까지 입력한 내용. */
-function getClassData(grade, cls) {
+function getClassData(grade, cls, token) {
   grade = Number(grade); cls = Number(cls);
   const ss = examSheet_();
-  assertCanEdit_(ss, grade);
+  assertCanEdit_(ss, grade, cls, token);
   return {
     roster: readRoster_(ss).filter(r => r.grade === grade && r.cls === cls).map(r => ({ num: r.num, name: r.name })),
     entries: readEntries_(ss).filter(e => e.grade === grade && e.cls === cls),
@@ -97,7 +207,7 @@ function getClassData(grade, cls) {
 function saveSlot(p) {
   const grade = Number(p.grade), cls = Number(p.cls);
   const ss = examSheet_();
-  const settings = assertCanEdit_(ss, grade);
+  const settings = assertCanEdit_(ss, grade, cls, p.token);
   const email = currentEmail_();
   const slot = readSchedule_(ss, settings.grades)
     .find(s => s.date === p.date && s.period === p.period && s.subjects[grade]);
@@ -125,14 +235,17 @@ function saveSlot(p) {
     const before = replaceRows_(en, same, list.map(x =>
       [p.date, p.period, grade, cls, x.num, names[x.num], subject, x.reason, x.note, email, now]));
     const st = ensureSheet_(ss, SHEET.status, HEADERS.status);
-    replaceRows_(st, same, [[p.date, p.period, grade, cls, list.length ? '입력완료' : '결시없음', list.length, email, now]]);
+    // clear: 마지막 학생을 지워 명단이 비면 '결시없음'이 아니라 미입력 상태로 되돌림
+    replaceRows_(st, same, (p.clear && !list.length) ? [] :
+      [[p.date, p.period, grade, cls, list.length ? '입력완료' : '결시없음', list.length, email, now]]);
     const fmt = rows => rows.length ? rows.map(r => r[4] + '번 ' + r[7]).join(', ') : '(없음)';
-    appendLog_(ss, email, p.date + ' ' + p.period, grade + '학년 ' + cls + '반',
+    const who = isPrivileged_(ss, email, settings) ? email : email + ' (' + (teacherFromToken_(ss, p.token) || {}).name + ')';
+    appendLog_(ss, who, p.date + ' ' + p.period, grade + '학년 ' + cls + '반',
       fmt(before), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : '결시없음');
   } finally {
     lock.releaseLock();
   }
-  return getClassData(grade, cls);
+  return getClassData(grade, cls, p.token);
 }
 
 /** 시험본부 화면 자료. */
@@ -155,6 +268,7 @@ function switchExam(urlOrId) {
   try { ss = SpreadsheetApp.openById(m[0]); }
   catch (e) { throw new Error('시트를 열 수 없습니다. 앱을 배포한 계정에 그 시트의 편집 권한이 있는지 확인해 주세요.'); }
   const report = prepareExamSheet_(ss, email);
+  copyTeachersFrom_(examSheetId_(), ss);
   PropertiesService.getScriptProperties().setProperty('EXAM_SHEET_ID', ss.getId());
   return report;
 }
@@ -219,6 +333,17 @@ function prepareExamSheet_(ss, email) {
   };
 }
 
+/** 새 시험 시트에 담임 등록이 비어 있으면 이전 시험 시트의 등록을 그대로 가져옵니다(같은 학년도 안에서 재등록 불필요). */
+function copyTeachersFrom_(prevId, ss) {
+  if (!prevId || prevId === ss.getId() || readTeachers_(ss).length) return;
+  try {
+    const prev = SpreadsheetApp.openById(prevId).getSheetByName(SHEET.teachers);
+    if (!prev || prev.getLastRow() < 2) return;
+    const rows = prev.getRange(2, 1, prev.getLastRow() - 1, HEADERS.teachers.length).getDisplayValues();
+    ensureSheet_(ss, SHEET.teachers, HEADERS.teachers).getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+  } catch (e) { /* 이전 시트를 못 열면 새로 등록 */ }
+}
+
 function ensureSheet_(ss, name, headers) {
   let sh = ss.getSheetByName(name);
   if (!sh) {
@@ -249,12 +374,27 @@ function inAllowedDomain_(email, settings) {
   return settings.domains.indexOf(email.split('@')[1] || '') >= 0;
 }
 
-function assertCanEdit_(ss, grade) {
+function isPrivileged_(ss, email, settings) {
+  return isOwner_(email) || (settings || getSettings_(ss)).admins.indexOf(email) >= 0;
+}
+
+/**
+ * 입력 권한 확인. 관리자는 모든 반, 담임은 로그인한 반만.
+ * skipTeacher=true 는 등록·로그인 화면용(학교 계정인지만 확인).
+ */
+function assertCanEdit_(ss, grade, cls, token, skipTeacher) {
   const email = currentEmail_();
   const settings = getSettings_(ss);
   if (settings.grades.indexOf(grade) < 0) throw new Error(grade + '학년은 이번 시험 응시 학년이 아닙니다.');
-  if (isOwner_(email) || settings.admins.indexOf(email) >= 0 || inAllowedDomain_(email, settings)) return settings;
-  throw new Error(email + ' 계정은 입력 권한이 없습니다. 학교(' + settings.domains.join(', ') + ') 계정으로 접속해 주세요.');
+  if (isPrivileged_(ss, email, settings)) return settings;
+  if (!inAllowedDomain_(email, settings)) {
+    throw new Error(email + ' 계정은 입력 권한이 없습니다. 학교(' + settings.domains.join(', ') + ') 계정으로 접속해 주세요.');
+  }
+  if (skipTeacher) return settings;
+  const t = teacherFromToken_(ss, token);
+  if (!t) throw new Error('로그인이 필요합니다. 페이지를 새로고침한 뒤 비밀번호로 접속해 주세요.');
+  if (t.grade !== grade || t.cls !== cls) throw new Error(t.grade + '학년 ' + t.cls + '반 담임으로 접속되어 있어 다른 반은 입력할 수 없습니다.');
+  return settings;
 }
 
 function assertAdmin_(ss) {
