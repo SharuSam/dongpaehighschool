@@ -178,6 +178,56 @@ function resetTeacher(grade, cls) {
   const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
   const removed = replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, []).removed;
   appendLog_(ss, currentEmail_(), '담임 등록 해제', grade + '학년 ' + cls + '반', removed.map(r => r[2]).join(', '), '');
+  return teacherList_(ss);
+}
+
+/**
+ * 관리자: 담임 등록 수정. 교사명, 학년·반, 비밀번호(새 4자리, 비우면 그대로)를 바꿉니다.
+ * 비밀번호나 학급을 바꾸면 그 반의 기존 로그인은 풀려서 새 비밀번호로 다시 접속해야 합니다.
+ */
+function updateTeacher(p) {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  const grade = Number(p.grade), cls = Number(p.cls);
+  const ng = Number(p.newGrade || grade), nc = Number(p.newCls || cls);
+  const name = String(p.name || '').trim().slice(0, 20);
+  const pin = String(p.pin || '');
+  if (!name) throw new Error('교사명을 입력해 주세요.');
+  if (pin && !/^\d{4}$/.test(pin)) throw new Error('비밀번호는 숫자 4자리로 입력해 주세요(바꾸지 않으려면 비워 두세요).');
+  const settings = getSettings_(ss);
+  if (!(classesByGrade_(ss, settings.grades)[ng] || []).includes(nc)) throw new Error(ng + '학년 ' + nc + '반은 명부에 없는 학급입니다.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const list = readTeachersRaw_(ss);
+    const t = list.find(x => x.grade === grade && x.cls === cls);
+    if (!t) throw new Error(grade + '학년 ' + cls + '반은 등록되어 있지 않습니다.');
+    const moved = ng !== grade || nc !== cls;
+    if (moved && list.some(x => x.grade === ng && x.cls === nc)) throw new Error(ng + '학년 ' + nc + '반은 이미 등록되어 있습니다. 그 반을 먼저 해제해 주세요.');
+    let hash = t.hash, salt = t.salt, at = t.at;
+    if (pin) { salt = Utilities.getUuid(); hash = hash_(salt + pin); }
+    if (pin || moved) at = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
+    replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, [[ng, nc, name, hash, salt, t.by, at]]);
+    const what = [t.name !== name ? '교사명 ' + t.name + '→' + name : '', moved ? '학급 ' + ng + '학년 ' + nc + '반으로' : '', pin ? '비밀번호 재설정' : ''].filter(Boolean).join(', ');
+    appendLog_(ss, currentEmail_(), '담임 등록 수정', grade + '학년 ' + cls + '반', t.name, what || '변경 없음');
+  } finally {
+    lock.releaseLock();
+  }
+  return teacherList_(ss);
+}
+
+/** 관리자: 담임 등록 전체 초기화(새 학기 등). */
+function resetAllTeachers() {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
+  const removed = replaceRows_(sh, r => r[0] !== '', []).removed;
+  appendLog_(ss, currentEmail_(), '담임 등록 전체 초기화', removed.length + '개 반', removed.map(r => r[0] + '-' + r[1] + ' ' + r[2]).join(', '), '');
+  return teacherList_(ss);
+}
+
+function teacherList_(ss) {
   return readTeachersRaw_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at }));
 }
 

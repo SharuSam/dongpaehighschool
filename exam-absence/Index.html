@@ -209,8 +209,9 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
 
   <div class="panel" id="regPanel" hidden>
     <h2>담임 등록 현황</h2>
-    <p class="foot">비밀번호를 잊은 선생님은 등록을 해제하면 다시 등록할 수 있어요. 등록은 다음 시험으로 전환해도 그대로 넘어가요.</p>
+    <p class="foot">[수정]에서 교사명·학년·반을 고치거나 새 비밀번호 4자리로 재설정할 수 있어요(재설정하면 그 반은 새 비밀번호로 다시 접속). [해제]하면 그 반은 처음부터 다시 등록해요. 등록은 다음 시험으로 전환해도 그대로 넘어가요.</p>
     <div class="scroll"><table class="t reg" id="regTable"></table></div>
+    <div class="filters" style="margin-top:10px"><button class="btn ghost" id="regResetAll">담임 등록 전체 초기화</button><span class="foot" id="regHint"></span></div>
   </div>
 </section>
 
@@ -385,11 +386,30 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();authHint('확인 중…');
   catch(err){authHint(err,true);}};
 $('logout').onclick=()=>{if(dirty)return confirmLeave();ME=null;try{localStorage.removeItem(TK)}catch(e){}
   $('me').hidden=true;$('loginForm').hidden=false;$('regForm').hidden=true;authHint('');showAuth();};
-function renderReg(list){$('regTable').innerHTML='<tr><th>학년</th><th>반</th><th>교사명</th><th>등록 계정</th><th>등록 시각</th><th></th></tr>'+
-  (list.length?list.sort((a,b)=>a.grade-b.grade||a.cls-b.cls).map(x=>`<tr><td>${x.grade}</td><td>${x.cls}</td><td>${esc(x.name)}</td><td>${esc(x.by)}</td><td>${esc(x.at)}</td><td><button class="link" data-g="${x.grade}" data-c="${x.cls}">등록 해제</button></td></tr>`).join(''):'<tr><td colspan="6" class="foot">아직 등록한 담임이 없어요.</td></tr>');}
-$('regTable').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
-  if(!b.dataset.sure){b.dataset.sure='1';b.textContent='한 번 더 누르면 해제';return;}
-  b.textContent='해제 중…';try{renderReg(await call('resetTeacher',+b.dataset.g,+b.dataset.c));}catch(err){b.textContent=String(err);}};
+let REG=[];
+function renderReg(list){REG=(list||[]).slice().sort((a,b)=>a.grade-b.grade||a.cls-b.cls);$('regTable').innerHTML='<tr><th>학년</th><th>반</th><th>교사명</th><th>등록 계정</th><th>등록 시각</th><th></th></tr>'+
+  (REG.length?REG.map((x,i)=>`<tr><td>${x.grade}</td><td>${x.cls}</td><td>${esc(x.name)}</td><td>${esc(x.by)}</td><td>${esc(x.at)}</td><td><button class="link" data-act="edit" data-i="${i}">수정</button> <button class="link" data-act="del" data-i="${i}">해제</button></td></tr>`).join(''):'<tr><td colspan="6" class="foot">아직 등록한 담임이 없어요.</td></tr>');}
+function editRow(i){const x=REG[i];const tr=$('regTable').rows[i+1];
+  const gOpt=B.grades.map(v=>`<option${v===x.grade?' selected':''}>${v}</option>`).join('');
+  const cOpt=gr=>(B.classes[gr]||[]).map(v=>`<option${v===x.cls?' selected':''}>${v}</option>`).join('');
+  tr.innerHTML=`<td><select class="eg">${gOpt}</select></td><td><select class="ec">${cOpt(x.grade)}</select></td><td><input class="en" value="${esc(x.name)}" maxlength="20" style="width:7em"></td><td colspan="2"><input class="ep" inputmode="numeric" maxlength="4" placeholder="새 비밀번호 4자리(비우면 그대로)" style="width:15em"></td><td><button class="link" data-act="save" data-i="${i}">저장</button> <button class="link" data-act="cancel">취소</button></td>`;
+  tr.querySelector('.eg').onchange=e=>{tr.querySelector('.ec').innerHTML=cOpt(+e.target.value);};}
+$('regTable').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,x=REG[i],act=b.dataset.act;
+  if(act==='edit')return editRow(i);
+  if(act==='cancel')return renderReg(REG);
+  if(act==='save'){const tr=b.closest('tr');const pin=tr.querySelector('.ep').value.trim();
+    if(pin&&!/^\d{4}$/.test(pin)){$('regHint').textContent='비밀번호는 숫자 4자리로 입력해 주세요.';return;}
+    b.textContent='저장 중…';
+    try{renderReg(await call('updateTeacher',{grade:x.grade,cls:x.cls,newGrade:+tr.querySelector('.eg').value,newCls:+tr.querySelector('.ec').value,name:tr.querySelector('.en').value,pin}));
+      $('regHint').textContent=`${x.grade}학년 ${x.cls}반 등록을 수정했어요.`+(pin?' 새 비밀번호를 선생님께 알려 주세요.':'');}
+    catch(err){b.textContent='저장';$('regHint').textContent=String(err);}return;}
+  if(act==='del'){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='한 번 더 누르면 해제';return;}
+    b.textContent='해제 중…';try{renderReg(await call('resetTeacher',x.grade,x.cls));$('regHint').textContent=`${x.grade}학년 ${x.cls}반 등록을 해제했어요.`;}catch(err){b.textContent=String(err);}}};
+$('regResetAll').onclick=async()=>{const b=$('regResetAll');
+  if(!b.dataset.sure){b.dataset.sure='1';b.textContent=`정말 ${REG.length}개 반 등록을 모두 지울까요? 한 번 더 누르세요`;return;}
+  delete b.dataset.sure;b.textContent='초기화 중…';
+  try{renderReg(await call('resetAllTeachers'));$('regHint').textContent='담임 등록을 모두 초기화했어요. 선생님들은 다시 등록해야 해요.';}catch(err){$('regHint').textContent=String(err);}
+  b.textContent='담임 등록 전체 초기화';};
 
 let ADM=[];
 function renderAdmins(list){ADM=list||[];$('adminList').innerHTML=ADM.length?ADM.map((x,i)=>`<li><span>${esc(x)}</span><button class="link" data-i="${i}">삭제</button></li>`).join(''):'<li class="foot">아직 정한 담당자가 없어요(앱을 배포한 계정만 볼 수 있어요).</li>';}
