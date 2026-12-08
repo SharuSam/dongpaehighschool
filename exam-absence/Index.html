@@ -59,6 +59,7 @@ h2{font-size:17px;font-weight:800;margin:0 0 10px;color:#111;letter-spacing:-.5p
 .nums button{font:inherit;font-size:15px;font-weight:700;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
 .nums button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
 .nums button.in{background:var(--soft);color:var(--mut);text-decoration:line-through}
+.pickNote{margin:0 0 4px;color:var(--teal)}.pickNote b{color:var(--teal)}
 .picked{margin:2px 0;font-size:15px;color:var(--mut)}.picked b{color:var(--ink)}
 input,select{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
 .reasons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;grid-column:1/-1}
@@ -167,6 +168,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
     <button class="btn ghost" id="sameBtn" hidden>1교시와 결시현황 동일</button>
     <p class="step">② 번호와 결시 종류를 고르고 [명단에 추가]</p>
     <div class="add">
+      <p class="foot pickNote" id="pickNote" hidden></p>
       <div class="nums" id="nums" role="group" aria-label="학생 번호 선택"></div>
       <p class="picked" id="nm">번호를 눌러 학생을 고르세요.</p>
       <div class="reasons" id="reasons"></div>
@@ -229,6 +231,13 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
       <button class="btn" id="adminAdd">담당자 추가</button>
     </div>
     <p class="foot" id="adminHint"></p>
+  </div>
+
+  <div class="panel" id="electPanel" hidden>
+    <h2>선택과목 명단</h2>
+    <p class="foot">시험 시트와 같은 폴더에 'N학년 선택과목 현황' 엑셀(또는 구글 시트)을 넣어 두면 자동으로 읽어요. 선택과목 교시에는 담임 화면에 그 과목 응시생 번호만 보여요. 과목을 찾지 못한 교시와 파일이 없는 학년은 전체 번호가 보여요. 파일을 바꿨다면 [다시 불러오기]를 눌러 주세요.</p>
+    <div id="electBody" class="foot" style="margin-top:8px">불러오는 중…</div>
+    <div class="filters" style="margin-top:10px"><button class="btn ghost" id="electReload">다시 불러오기</button><span class="foot" id="electHint"></span></div>
   </div>
 
   <div class="panel" id="regPanel" hidden>
@@ -325,11 +334,18 @@ $('sameBtn').onclick=async()=>{const s=cur(),p1=s&&firstOf(s);if(!p1)return;cons
 const nameOf=n=>{const r=CD&&CD.roster.find(x=>x.num===n);return r?r.name:'';};
 $('gSel').onchange=()=>{fillClassSel();loadClass();};
 $('cSel').onchange=loadClass;
-$('slots').onclick=e=>{const b=e.target.closest('.slot');if(!b)return;slotIdx=+b.dataset.i;loadDraft();hint('');renderT();};
+$('slots').onclick=e=>{const b=e.target.closest('.slot');if(!b)return;slotIdx=+b.dataset.i;showAll=false;loadDraft();hint('');renderT();};
+$('pickNote').onclick=e=>{if(!e.target.closest('#pickTog'))return;showAll=!showAll;renderNums();};
 $('reasons').onclick=e=>{const b=e.target.closest('button');if(!b)return;pick=b.dataset.r;renderT();};
 let selNum=0;
-function renderNums(){const inList=new Set(draft.map(x=>x.num));
-  $('nums').innerHTML=(CD?CD.roster:[]).map(r=>`<button type="button" data-n="${r.num}" title="${esc(r.name)}" aria-pressed="${r.num===selNum}" class="${inList.has(r.num)?'in':''}">${r.num}</button>`).join('');
+let showAll=false;
+function renderNums(){const inList=new Set(draft.map(x=>x.num));const s=cur();
+  const P=CD&&CD.pick&&s?CD.pick[s.date+'|'+s.period]:null;
+  const ro=CD?CD.roster:[];const list=P&&!showAll?ro.filter(r=>P.includes(r.num)||inList.has(r.num)):ro;
+  $('pickNote').hidden=!P;
+  if(P)$('pickNote').innerHTML=showAll?`전체 ${ro.length}명을 보여 주고 있어요. <button type="button" class="link" id="pickTog">선택과목 응시생만 보기</button>`
+    :`<b>${esc(s.subjects[g()])}</b> 응시생 ${P.length}명만 보여요. <button type="button" class="link" id="pickTog">전체 번호 보기</button>`;
+  $('nums').innerHTML=list.map(r=>`<button type="button" data-n="${r.num}" title="${esc(r.name)}" aria-pressed="${r.num===selNum}" class="${inList.has(r.num)?'in':''}">${r.num}</button>`).join('');
   $('nm').innerHTML=selNum?`<b>${selNum}번 ${esc(nameOf(selNum))}</b> 선택됨 · 결시 종류를 고르고 [명단에 추가]`:'번호를 눌러 학생을 고르세요.';}
 $('nums').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=+b.dataset.n;
   if(draft.some(x=>x.num===n))return hint(n+'번은 이미 명단에 있어요. 아래 명단에서 고쳐 주세요.',true);
@@ -370,7 +386,16 @@ $('undoNone').onclick=()=>{const s=cur();if(!s)return;const st=stOf(s);if(!st||s
 window.addEventListener('beforeunload',e=>{if(dirty||inflight){e.preventDefault();e.returnValue='';}});
 
 /* ── 시험본부 ── */
-async function loadDash(){$('updated').textContent='불러오는 중…';
+function renderElect(r){
+  $('electBody').innerHTML=(r.error?`<p class="todo">${esc(r.error)}</p>`:'')+r.grades.map(x=>!x.file?`<p><b>${x.grade}학년</b>: 파일 없음 → 모든 교시 전체 번호</p>`
+    :`<p style="margin:10px 0 4px"><b>${x.grade}학년</b>: ${esc(x.file)} (${esc(x.updated)} 수정, ${x.students||0}명)</p>`+(x.error?`<p class="todo">${esc(x.error)}</p>`:'')
+     +`<div class="scroll"><table class="t"><tr><th>일자</th><th>교시</th><th>일정표 과목</th><th>번호 버튼</th></tr>`+x.slots.map(s=>`<tr><td>${esc(s.date.replace(/^\d{4}\.\s*/,''))}</td><td>${esc(s.period)}</td><td>${esc(s.subject)}</td><td>${s.matched?esc(s.matched.join(' + ')):'<span class="todo">과목 못 찾음 → 전체</span>'}</td></tr>`).join('')+'</table></div>').join('');}
+async function loadElect(reload){$('electHint').textContent=reload?'다시 읽는 중…':'';
+  try{renderElect(await call('getElectives',!!reload));if(reload){$('electHint').textContent='다시 읽었어요. 담임 화면은 새로 고치면 반영돼요.';
+    try{const d=await call('getClassData',g(),c(),token());CD=d;loadDraft();renderT();}catch(_){}}}
+  catch(e){$('electBody').innerHTML=`<p class="todo">${esc(e)}</p>`;$('electHint').textContent='';}}
+$('electReload').onclick=()=>loadElect(true);
+async function loadDash(){if(!$('electPanel').hidden&&/불러오는/.test($('electBody').textContent))loadElect(false);$('updated').textContent='불러오는 중…';
   try{DB=await call('getDashboard');$('updated').textContent='기준 시각 '+new Date(DB.updatedAt).toLocaleString('ko-KR');renderH();}
   catch(e){$('updated').textContent=e;}}
 function filtered(){const fd=$('fDay').value,fg=+$('fGr').value;
@@ -487,7 +512,7 @@ call('getBootstrap',{grade:PREF[0]||0,cls:PREF[1]||0}).then(async b=>{B=b;BOOT=b
     $('tabs').hidden=false;
     $('fDay').innerHTML='<option value="">전체</option>'+[...new Set(b.schedule.map(s=>s.date))].map(d=>`<option>${esc(d)}</option>`).join('');
     $('fGr').innerHTML='<option value="0">전체</option>'+b.grades.map(x=>`<option value="${x}">${x}학년</option>`).join('');
-    $('regPanel').hidden=false;renderReg(b.teachers);
+    $('regPanel').hidden=false;$('electPanel').hidden=false;renderReg(b.teachers);
     $('adminPanel').hidden=false;renderAdmins(b.admins);
   }else{
     if(b.me)return enter(b.me);

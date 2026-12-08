@@ -71,7 +71,7 @@ const TEACHER_TTL = 21600;
 /** 초기 설정·명부·일정표 캐시 비우기(시험 전환·시트 점검 때). */
 function clearCache_(id) {
   if (!id) return;
-  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule', 'teachers', 'entries', 'status'].map(n => 'v1:' + id + ':' + n));
+  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule', 'teachers', 'entries', 'status', 'elect'].map(n => 'v1:' + id + ':' + n));
   Object.keys(MEMO_).forEach(k => { if (k.indexOf('c:') === 0) delete MEMO_[k]; });
 }
 
@@ -279,6 +279,7 @@ function classData_(ss, grade, cls) {
     roster: rosterOf_(ss, grade, cls),
     entries: readEntriesFast_(ss).filter(e => e.grade === grade && e.cls === cls),
     status: readStatusFast_(ss).filter(s => s.grade === grade && s.cls === cls),
+    pick: pickFor_(ss, grade, cls),
   };
 }
 
@@ -339,6 +340,7 @@ function saveSlot(p) {
     roster: roster,
     entries: en.rows.filter(r => r[0] && mineRow(r)).map(entryFromRow_),
     status: st.rows.filter(r => r[0] && mineRow(r)).map(statusFromRow_),
+    pick: pickFor_(ss, grade, cls),
   };
 }
 
@@ -391,6 +393,7 @@ function saveNoneMany(p) {
       roster: rosterOf_(ss, grade, cls),
       entries: entryRows.map(entryFromRow_),
       status: (st ? st.rows.filter(r => r[0] && mine(r)).map(statusFromRow_) : readStatusFast_(ss).filter(x => x.grade === grade && x.cls === cls)),
+      pick: pickFor_(ss, grade, cls),
     },
   };
 }
@@ -757,4 +760,190 @@ function appendLog_(ss, email, where, col, before, after) {
   const sh = ensureSheet_(ss, SHEET.log, HEADERS.log);
   const ts = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
   sh.appendRow([ts, email, where, col, before, after]);
+}
+
+/* ───────────── 선택과목 명단 ─────────────
+ * 시험 시트와 같은 폴더에 'N학년 선택과목 현황.xlsx'(또는 같은 이름의 구글 시트)를 두면 자동으로 읽습니다.
+ * 형식: 1행 '학년·반·번호·성명·성별', 1~2행에 과목명, 학생 줄의 과목 칸에 값(1)이 있으면 그 과목 수강.
+ * 일정표의 과목명(예: '경제/지구시스템과학')과 맞춰, 그 교시엔 해당 과목 학생 번호만 담임 화면에 보여 줍니다.
+ * 과목명을 찾지 못한 교시나 파일이 없는 학년은 전체 번호를 보여 줍니다. */
+const ELECT_TTL = 21600;
+
+function electives_(ss) {
+  return memo_('elect:' + ss.getId(), () => cached_(ss, 'elect', () => loadElectives_(ss), ELECT_TTL));
+}
+
+/** 같은 폴더에서 학년별 선택과목 파일을 찾아 읽음 → {grades:{2:{file, updated, subjects:[], students:{'반-번호':'이름|0101..'}}}, error} */
+function loadElectives_(ss) {
+  const out = { grades: {}, error: '' };
+  try {
+    const parents = DriveApp.getFileById(ss.getId()).getParents();
+    if (!parents.hasNext()) return out;
+    const folder = parents.next();
+    const best = {};
+    const it = folder.getFiles();
+    while (it.hasNext()) {
+      const f = it.next();
+      const m = f.getName().match(/([1-3])\s*학년.*선택\s*과목/);
+      if (!m) continue;
+      const mt = f.getMimeType();
+      if (!/spreadsheetml|google-apps\.spreadsheet/.test(mt)) continue;
+      const g = Number(m[1]);
+      if (!best[g] || f.getLastUpdated() > best[g].getLastUpdated()) best[g] = f;
+    }
+    Object.keys(best).forEach(g => {
+      const f = best[g];
+      try {
+        const rows = f.getMimeType().indexOf('google-apps') >= 0
+          ? SpreadsheetApp.openById(f.getId()).getSheets()[0].getDataRange().getDisplayValues()
+          : xlsxRows_(f.getBlob());
+        const t = electTable_(rows, Number(g));
+        t.file = f.getName();
+        t.updated = Utilities.formatDate(f.getLastUpdated(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+        out.grades[g] = t;
+      } catch (e) {
+        out.grades[g] = { file: f.getName(), error: '읽지 못했습니다: ' + (e && e.message || e), subjects: [], students: {} };
+      }
+    });
+  } catch (e) {
+    out.error = '선택과목 파일을 찾지 못했습니다: ' + (e && e.message || e);
+  }
+  return out;
+}
+
+/** xlsx 첫 시트를 2차원 문자열 배열로 (Drive 고급 서비스 없이 압축을 풀어 읽음). */
+function xlsxRows_(blob) {
+  const files = {};
+  Utilities.unzip(blob.setContentType('application/zip')).forEach(b => { files[b.getName()] = b; });
+  const ns = XmlService.getNamespace('http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+  const strings = [];
+  if (files['xl/sharedStrings.xml']) {
+    XmlService.parse(files['xl/sharedStrings.xml'].getDataAsString('UTF-8')).getRootElement().getChildren('si', ns)
+      .forEach(si => strings.push(textOf_(si, ns)));
+  }
+  const sheetName = Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
+  if (!sheetName) throw new Error('시트가 없습니다.');
+  const data = XmlService.parse(files[sheetName].getDataAsString('UTF-8')).getRootElement().getChild('sheetData', ns);
+  const out = [];
+  data.getChildren('row', ns).forEach(row => {
+    const r = Number(row.getAttribute('r').getValue()) - 1;
+    const vals = [];
+    row.getChildren('c', ns).forEach(c => {
+      const ref = c.getAttribute('r').getValue().match(/^[A-Z]+/)[0];
+      let col = 0; for (let i = 0; i < ref.length; i++) col = col * 26 + ref.charCodeAt(i) - 64;
+      const t = c.getAttribute('t') ? c.getAttribute('t').getValue() : '';
+      const v = c.getChild('v', ns);
+      let val = '';
+      if (t === 's' && v) val = strings[Number(v.getText())] || '';
+      else if (t === 'inlineStr') val = c.getChild('is', ns) ? textOf_(c.getChild('is', ns), ns) : '';
+      else if (v) val = v.getText();
+      vals[col - 1] = val;
+    });
+    out[r] = vals;
+  });
+  for (let i = 0; i < out.length; i++) out[i] = Array.from(out[i] || [], x => x == null ? '' : String(x));
+  return out;
+}
+function textOf_(el, ns) {
+  const t = el.getChild('t', ns);
+  if (t) return t.getText();
+  return el.getChildren('r', ns).map(r => r.getChild('t', ns) ? r.getChild('t', ns).getText() : '').join('');
+}
+
+/** 표에서 머리글(번호 칸)과 과목 칸을 찾아 학생별 수강 과목을 만듦. */
+function electTable_(rows, grade) {
+  const h = rows.findIndex(r => r && r.some(v => String(v).trim() === '번호'));
+  if (h < 0) throw new Error("'번호' 머리글을 찾지 못했습니다.");
+  const head = rows[h].map(v => String(v || '').trim());
+  const iG = head.indexOf('학년'), iC = head.indexOf('반'), iN = head.indexOf('번호'), iName = head.indexOf('성명');
+  const sub = (rows[h + 1] || []).map(v => String(v || '').trim());
+  const subRow = sub.some(Boolean) && !/^\d+$/.test(sub[iN] || '');
+  const width = Math.max(head.length, sub.length);
+  const cols = [];
+  for (let j = 0; j < width; j++) {
+    if ([iG, iC, iN, iName].indexOf(j) >= 0 || head[j] === '성별') continue;
+    const name = (subRow && sub[j]) || head[j];
+    if (!name || /이동|통합|비고|성별/.test(name + head[j])) continue;
+    cols.push({ j: j, name: name });
+  }
+  const students = {};
+  rows.slice(h + (subRow ? 2 : 1)).forEach(r => {
+    if (!r) return;
+    const c = Number(r[iC]), n = Number(r[iN]);
+    if (!c || !n) return;
+    if (iG >= 0 && r[iG] && Number(r[iG]) !== grade) return;
+    students[c + '-' + n] = String(r[iName] || '').trim() + '|' +
+      cols.map(x => { const v = String(r[x.j] || '').trim(); return v && v !== '0' ? '1' : '0'; }).join('');
+  });
+  return { subjects: cols.map(x => x.name), students: students };
+}
+
+const normSubj_ = s => String(s || '').replace(/[\s·・.\-_()（）]/g, '').replace(/Ⅰ/g, '1').replace(/Ⅱ/g, '2').replace(/Ⅲ/g, '3').toUpperCase();
+
+/** 일정표 과목명(여러 과목은 '/'로 구분) → 파일의 과목 번호들. 하나라도 못 찾으면 null(전체 번호). */
+function matchSubjects_(slotSubject, subjects) {
+  const parts = String(slotSubject || '').split(/[\/,]/).map(s => s.trim()).filter(Boolean);
+  if (!parts.length || !subjects.length) return null;
+  const norm = subjects.map(normSubj_);
+  const idx = [];
+  for (const p of parts) {
+    const n = normSubj_(p);
+    let i = norm.indexOf(n);
+    if (i < 0) {
+      const cand = norm.map((x, k) => (x && (n.indexOf(x) >= 0 || x.indexOf(n) >= 0)) ? k : -1).filter(k => k >= 0);
+      if (cand.length !== 1) return null;
+      i = cand[0];
+    }
+    idx.push(i);
+  }
+  return idx;
+}
+
+/** 한 학급의 교시별 응시 번호: {'날짜|교시': [번호…]}. 필터가 필요 없는 교시는 빠짐. */
+function pickFor_(ss, grade, cls) {
+  try {
+    const t = electives_(ss).grades[grade];
+    if (!t || !t.subjects || !t.subjects.length) return {};
+    const roster = rosterOf_(ss, grade, cls);
+    const out = {};
+    readSchedule_(ss, getSettings_(ss).grades).forEach(s => {
+      const idx = matchSubjects_(s.subjects[grade], t.subjects);
+      if (!idx) return;
+      const nums = roster.filter(r => {
+        const v = t.students[cls + '-' + r.num];
+        if (!v) return true; // 파일에 없는 학생(전입 등)은 그대로 보여 줌
+        const bits = v.split('|')[1] || '';
+        return idx.some(i => bits[i] === '1');
+      }).map(r => r.num);
+      if (nums.length < roster.length) out[s.date + '|' + s.period] = nums;
+    });
+    return out;
+  } catch (e) { return {}; }
+}
+
+/** 시험본부: 선택과목 파일 인식 결과(교시별로 어느 과목과 맞췄는지). reload=true 이면 파일을 다시 읽음. */
+function getElectives(reload) {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  if (reload) { dropCache_(ss.getId(), ['elect']); delete MEMO_['elect:' + ss.getId()]; }
+  const el = electives_(ss);
+  const settings = getSettings_(ss);
+  const schedule = readSchedule_(ss, settings.grades);
+  return {
+    error: el.error,
+    grades: settings.grades.map(g => {
+      const t = el.grades[g];
+      if (!t) return { grade: g, file: '', slots: [] };
+      const count = i => Object.keys(t.students).filter(k => (t.students[k].split('|')[1] || '')[i] === '1').length;
+      return {
+        grade: g, file: t.file, updated: t.updated || '', error: t.error || '',
+        students: Object.keys(t.students).length,
+        slots: schedule.filter(s => s.subjects[g]).map(s => {
+          const idx = matchSubjects_(s.subjects[g], t.subjects || []);
+          return { date: s.date, period: s.period, subject: s.subjects[g],
+            matched: idx ? idx.map(i => t.subjects[i] + ' ' + count(i) + '명') : null };
+        }),
+      };
+    }),
+  };
 }
