@@ -402,7 +402,7 @@ $('adminList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
   const v=ADM[+b.dataset.i];saveAdmins(ADM.filter((_,i)=>i!==+b.dataset.i),v+' 을(를) 담당자에서 뺐어요.');};
 
 function showLogin(b){const url=b.appUrl||'';
-  const go='https://accounts.google.com/AccountChooser?continue='+encodeURIComponent(url);
+  const go='https:'+'/'+'/accounts.google.com/AccountChooser?continue='+encodeURIComponent(url); /* 슬래시 두 개를 붙여 쓰면 Apps Script 가 주석으로 잘라 버림 */
   $('loading').innerHTML=`<div class="login"><h1>정기시험 결시자 현황</h1>
     <p>${b.email?`지금 <b>${esc(b.email)}</b> 계정으로 접속되어 있어요. `:'지금 학교 구글 계정으로 로그인되어 있지 않아요. '}이 앱은 <b>${esc((b.domains||['goedu.kr']).join(', '))}</b> 구글 계정으로 로그인해야 쓸 수 있어요.</p>
     <p><a class="btn" href="${esc(go)}" target="_top" rel="noopener">goedu.kr 계정으로 로그인</a></p>
