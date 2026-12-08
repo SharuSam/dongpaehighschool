@@ -301,6 +301,56 @@ function saveSlot(p) {
   };
 }
 
+/**
+ * 여러 교시를 한 번에 '결시없음'으로 제출합니다. 이미 결시자 명단이 있는 교시는 덮어쓰지 않고 건너뜁니다.
+ * @param {{grade:number, cls:number, slots:{date:string, period:string}[]}} p
+ */
+function saveNoneMany(p) {
+  const grade = Number(p.grade), cls = Number(p.cls);
+  const ss = examSheet_();
+  const settings = assertCanEdit_(ss, grade, cls, p.token);
+  const email = currentEmail_();
+  const sched = readSchedule_(ss, settings.grades).filter(s => s.subjects[grade]);
+  const want = {};
+  (p.slots || []).forEach(x => {
+    if (!sched.some(s => s.date === x.date && s.period === x.period)) throw new Error(x.date + ' ' + x.period + '은(는) 이 학년의 시험 교시가 아닙니다.');
+    want[x.date + '|' + x.period] = true;
+  });
+  if (!Object.keys(want).length) throw new Error('제출할 교시를 골라 주세요.');
+  const key = r => r[0] + '|' + r[1];
+  const mine = r => Number(r[2]) === grade && Number(r[3]) === cls;
+  const who = isPrivileged_(ss, email, settings) ? email : email + ' (' + (teacherFromToken_(ss, p.token) || {}).name + ')';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let st, entryRows, skipped, done;
+  try {
+    const en = ensureSheet_(ss, SHEET.entries, HEADERS.entries);
+    entryRows = en.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && mine(r));
+    const hasList = {};
+    entryRows.forEach(r => { hasList[key(r)] = true; });
+    skipped = Object.keys(want).filter(k => hasList[k]);
+    done = Object.keys(want).filter(k => !hasList[k]);
+    if (done.length) {
+      const now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+      const set = {}; done.forEach(k => { set[k] = true; });
+      st = replaceRows_(ensureSheet_(ss, SHEET.status, HEADERS.status), r => mine(r) && set[key(r)],
+        done.map(k => { const d = k.split('|'); return [d[0], d[1], grade, cls, '결시없음', 0, email, now]; }));
+      appendLog_(ss, who, done.map(k => k.replace('|', ' ')).join(', '), grade + '학년 ' + cls + '반', '', '결시없음(일괄)');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  return {
+    done: done.map(k => k.replace('|', ' ')),
+    skipped: skipped.map(k => k.replace('|', ' ')),
+    data: {
+      roster: rosterOf_(ss, grade, cls),
+      entries: entryRows.map(entryFromRow_),
+      status: (st ? st.rows.filter(r => r[0] && mine(r)).map(statusFromRow_) : readStatus_(ss).filter(x => x.grade === grade && x.cls === cls)),
+    },
+  };
+}
+
 /** 시험본부 화면 자료. */
 function getDashboard() {
   const ss = examSheet_();

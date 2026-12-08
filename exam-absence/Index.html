@@ -30,7 +30,10 @@ h2{font-size:19px;margin:0 0 10px}
 .list .n{color:var(--mut);width:2.6em;font-variant-numeric:tabular-nums}
 .list .nm{flex:1}
 .tag{font-size:13px;font-weight:700;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
-.x{font:inherit;background:none;border:0;color:var(--mut);cursor:pointer;font-size:18px;width:32px;height:32px}
+.x{font:inherit;font-size:13px;font-weight:700;line-height:1;white-space:nowrap;flex:none;background:var(--bg);color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:8px 12px;min-height:32px;cursor:pointer}
+.x:hover{color:var(--c);border-color:var(--c)}
+.x.sure{background:var(--c);border-color:var(--c);color:#fff}
+.list .nm{min-width:0;overflow-wrap:anywhere}
 .add{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px}
 .nums button{font:inherit;font-size:15px;font-weight:700;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
@@ -94,6 +97,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
 .foot.err{color:var(--c)}
 .admins{list-style:none;padding:0;margin:8px 0 0}.admins li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line,#e5e5e5)}
 .login{color:var(--ink);max-width:460px;margin:48px auto;padding:0 16px;text-align:left}.login h1{font-size:22px;margin:0 0 12px}.login p{margin:0 0 14px;line-height:1.6}.login a.btn{display:inline-block;text-decoration:none}
+.bulk{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;padding:8px 12px}.bulk summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0}.bulkList{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px 10px;margin:8px 0}.bulkList label{display:flex;gap:6px;align-items:center;font-size:13px;min-height:32px}.bulkList label.dis{color:var(--mut)}.bulkBar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -126,6 +130,11 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
       <select id="cSel" aria-label="반"></select>
     </div>
     <button class="btn none" id="noneBtn">결시자 없음으로 제출</button>
+    <details class="bulk" id="bulk"><summary>여러 교시 한 번에 결시자 없음으로 제출</summary>
+      <p class="foot">결시자가 없는 교시를 모두 고른 뒤 [선택한 교시 결시자 없음 제출]을 누르세요. 이미 결시자 명단이 있는 교시는 고를 수 없어요.</p>
+      <div class="bulkList" id="bulkList"></div>
+      <div class="bulkBar"><button type="button" class="link" id="bulkAll">미입력 교시 모두 선택</button><button type="button" class="btn none" id="bulkBtn">선택한 교시 결시자 없음 제출</button></div>
+    </details>
     <p class="hint" id="hint"></p>
     <hr class="sep">
     <p class="step">① 일자·교시 선택</p>
@@ -144,7 +153,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
   <p class="foot" style="margin-top:12px">회색은 입력 완료, 초록은 결시자 없음, 흰색은 아직 미입력인 교시예요.</p>
   <div class="mine">
     <h2 id="mineTitle">우리 반 입력 현황</h2>
-    <p class="foot">[수정]을 누르면 그 교시로 이동해요. 명단에서 결시 종류를 바꾸거나 ×로 뺄 수 있어요.</p>
+    <p class="foot">[수정]을 누르면 그 교시로 이동해요. 명단에서 결시 종류를 바꾸거나 [삭제]로 뺄 수 있어요.</p>
     <div class="scroll"><table class="t" id="mine"></table></div>
   </div>
 </section>
@@ -243,15 +252,29 @@ function renderT(){
   if(!s){$('subj').textContent='이 학년의 시험 일정이 없어요.';$('list').innerHTML='';return;}
   const st=stOf(s);
   $('subj').innerHTML=`<b>${esc(s.date)} ${esc(s.period)}</b> · ${esc(s.subjects[g()])}`+(st?`<div class="foot">${esc(st.state)} · ${esc(st.by)} · ${esc(st.at)}</div>`:'<div class="foot">아직 제출하지 않았어요.</div>');
-  $('list').innerHTML=draft.length?draft.map((x,i)=>`<li><span class="n">${x.num}번</span><span class="nm">${esc(x.name)}${x.note?` <span class="foot">(${esc(x.note)})</span>`:''}</span><select class="rsel" data-i="${i}" aria-label="결시 종류 바꾸기" style="background:${RC[x.reason]||'var(--d)'}">${B.reasons.map(r=>`<option${r===x.reason?' selected':''}>${esc(r)}</option>`).join('')}</select><button class="x" data-i="${i}" aria-label="삭제">×</button></li>`).join(''):'<li class="foot">명단이 비어 있어요.</li>';
+  $('list').innerHTML=draft.length?draft.map((x,i)=>`<li><span class="n">${x.num}번</span><span class="nm">${esc(x.name)}${x.note?` <span class="foot">(${esc(x.note)})</span>`:''}</span><select class="rsel" data-i="${i}" aria-label="결시 종류 바꾸기" style="background:${RC[x.reason]||'var(--d)'}">${B.reasons.map(r=>`<option${r===x.reason?' selected':''}>${esc(r)}</option>`).join('')}</select><button class="x" data-i="${i}" aria-label="명단에서 삭제">삭제</button></li>`).join(''):'<li class="foot">명단이 비어 있어요.</li>';
   $('reasons').innerHTML=B.reasons.map(r=>`<button data-r="${esc(r)}" aria-pressed="${r===pick}" style="${r===pick?'background:'+RC[r]:''}">${esc(r)}</button>`).join('');
   const p1=firstOf(s);$('sameBtn').hidden=!p1;delete $('sameBtn').dataset.sure;
   if(p1){const st1=stOf(p1);$('sameBtn').textContent=`${p1.period}와 결시현황 동일`+(st1?` (${st1.state==='결시없음'?'결시자 없음':st1.count+'명'})`:' (1교시 미입력)');}
-  renderMine();renderNums();
+  renderMine();renderNums();renderBulk();
   const st2=stOf(s);delete $('noneBtn').dataset.sure;
   $('noneBtn').textContent=`${s.date.replace(/^\d{4}\.\s*/,'')} ${s.period} 결시자 없음으로 제출`+(st2&&st2.state==='결시없음'?' ✓':'');
 }
 /* 같은 날의 첫 교시(이 학년 기준). 지금 교시가 첫 교시면 null */
+function renderBulk(){const el=$('bulkList');if(!el)return;const prev=new Set([...el.querySelectorAll('input:checked')].map(x=>x.value));
+  el.innerHTML=slotsFor(g()).map((s,i)=>{const st=stOf(s);const has=CD&&CD.entries.some(e=>e.date===s.date&&e.period===s.period);
+    const tag=has?' (명단 있음)':st&&st.state==='결시없음'?' ✓':'';const v=s.date+'|'+s.period;
+    return `<label class="${has?'dis':''}"><input type="checkbox" value="${esc(v)}"${has?' disabled':''}${!has&&prev.has(v)?' checked':''}>${esc(s.date.replace(/^\d{4}\.\s*/,'').replace(/\.?\(.*$/,''))} ${esc(s.period)}${tag}</label>`}).join('');}
+$('bulkAll').onclick=()=>{$('bulkList').querySelectorAll('input:not(:disabled)').forEach(x=>{const [d,p]=x.value.split('|');const st=stOf({date:d,period:p});x.checked=!st;});};
+$('bulkBtn').onclick=async()=>{const picked=[...$('bulkList').querySelectorAll('input:checked')].map(x=>{const [date,period]=x.value.split('|');return{date,period};});
+  if(!picked.length)return hint('결시자 없음으로 제출할 교시를 골라 주세요.',true);
+  const b=$('bulkBtn');if(!b.dataset.sure){b.dataset.sure='1';b.textContent=`${picked.length}개 교시를 결시자 없음으로 제출할까요? 한 번 더 누르세요`;return;}
+  delete b.dataset.sure;b.disabled=true;b.textContent='제출 중…';hint('저장 중…');
+  try{const r=await call('saveNoneMany',{token:token(),grade:g(),cls:c(),slots:picked});CD=r.data;loadDraft();
+    hint(`${r.done.length}개 교시를 결시자 없음으로 제출했어요.`+(r.skipped.length?` 결시자 명단이 있는 ${r.skipped.join(', ')}은(는) 건너뛰었어요.`:''));
+    $('bulkList').querySelectorAll('input').forEach(x=>x.checked=false);}
+  catch(e){hint(e,true);}
+  b.disabled=false;b.textContent='선택한 교시 결시자 없음 제출';renderT();};
 function firstOf(s){const f=slotsFor(g()).find(x=>x.date===s.date);return f&&f.period!==s.period?f:null;}
 function renderMine(){if(!CD){$('mine').innerHTML='';return;}
   $('mineTitle').textContent=`${g()}학년 ${c()}반 입력 현황`;
@@ -288,7 +311,7 @@ $('addBtn').onclick=async()=>{const n=selNum;if(!n)return hint('번호를 먼저
   const r=pick;selNum=0;pick='';
   await save(next,`${n}번 ${nameOf(n)} (${r}) 등록했어요.`);};
 $('list').onclick=async e=>{const b=e.target.closest('.x');if(!b)return;const x=draft[+b.dataset.i];
-  if(!b.dataset.sure){b.dataset.sure='1';b.textContent='삭제?';return;}
+  if(!b.dataset.sure){b.dataset.sure='1';b.classList.add('sure');b.textContent='정말 삭제';return;}
   const next=draft.filter((_,i)=>i!==+b.dataset.i);
   if(!next.length){hint('명단이 비면 미입력 상태가 돼요. 결시자가 없으면 위의 [결시자 없음으로 제출]을 눌러 주세요.');}
   await save(next,`${x.num}번을 명단에서 뺐어요.`,!next.length);};
