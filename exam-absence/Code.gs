@@ -42,20 +42,36 @@ function memo_(key, fn) {
   return MEMO_[key];
 }
 const CACHE_TTL = 300;
-function cached_(ss, name, fn) {
+function cached_(ss, name, fn, ttl) {
   return memo_('c:' + ss.getId() + ':' + name, () => {
     const key = 'v1:' + ss.getId() + ':' + name;
     const cache = CacheService.getScriptCache();
     try { const hit = cache.get(key); if (hit) return JSON.parse(hit); } catch (e) {}
     const val = fn();
-    try { cache.put(key, JSON.stringify(val), CACHE_TTL); } catch (e) { /* 100KB 넘으면 캐시 생략 */ }
+    putCache_(ss.getId(), name, val, ttl);
     return val;
   });
 }
+/** 캐시에 넣기. 실패(100KB 초과 등)하면 예전 값이 남지 않도록 지움. */
+function putCache_(id, name, val, ttl) {
+  const key = 'v1:' + id + ':' + name;
+  const cache = CacheService.getScriptCache();
+  try { cache.put(key, JSON.stringify(val), ttl || CACHE_TTL); }
+  catch (e) { try { cache.remove(key); } catch (_) {} }
+  MEMO_['c:' + id + ':' + name] = val;
+}
+function dropCache_(id, names) {
+  CacheService.getScriptCache().removeAll(names.map(n => 'v1:' + id + ':' + n));
+  names.forEach(n => { delete MEMO_['c:' + id + ':' + n]; });
+}
+/* 결시 입력·제출 현황은 앱이 저장할 때마다 캐시를 새 값으로 바꿈. 시트를 손으로 고친 경우 2분 안에 반영. */
+const ROWS_TTL = 120;
+/* 담임 등록은 앱에서 바꿀 때마다 캐시를 지움. */
+const TEACHER_TTL = 21600;
 /** 초기 설정·명부·일정표 캐시 비우기(시험 전환·시트 점검 때). */
 function clearCache_(id) {
   if (!id) return;
-  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule'].map(n => 'v1:' + id + ':' + n));
+  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule', 'teachers', 'entries', 'status'].map(n => 'v1:' + id + ':' + n));
   Object.keys(MEMO_).forEach(k => { if (k.indexOf('c:') === 0) delete MEMO_[k]; });
 }
 
@@ -83,7 +99,7 @@ function doGet() {
 }
 
 /** 화면이 처음 열릴 때: 사용자 역할, 시험 정보, 일정, 반 목록. */
-function getBootstrap() {
+function getBootstrap(pref) {
   // 로그인하지 않았거나 학교 밖 계정이면 Google 이 이메일을 알려 주지 않음 → 안내 화면
   const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
   if (!email) return { needLogin: true, appUrl: appUrl_() };
@@ -112,6 +128,7 @@ function getBootstrap() {
     registered: readTeachers_(ss).map(t => t.grade + '-' + t.cls),
     admins: isAdmin ? adminsOf_(ss, settings) : [],
     me: myClass_(ss),
+    classData: bootClass_(ss, settings, isAdmin, pref),
     teachers: isAdmin ? readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at })) : [],
   };
 }
@@ -143,6 +160,7 @@ function registerTeacher(p) {
     if (other) throw new Error(grade + '학년 ' + cls + '반은 이미 ' + other.name + ' 선생님(' + other.by + ')으로 등록되어 있습니다. 잘못 등록되었다면 시험본부에 요청해 주세요.');
     const at = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
     ensureSheet_(ss, SHEET.teachers, HEADERS.teachers).appendRow([grade, cls, name, '', '', email, at]);
+    dropCache_(ss.getId(), ['teachers']);
     appendLog_(ss, email, '담임 등록', grade + '학년 ' + cls + '반', '', name);
     return { grade: grade, cls: cls, name: name, email: email };
   } finally {
@@ -211,6 +229,7 @@ function resetAllTeachers() {
 }
 
 function teacherList_(ss) {
+  dropCache_(ss.getId(), ['teachers']);
   return readTeachersRaw_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at }));
 }
 
@@ -221,7 +240,7 @@ function teacherFromToken_(ss) {
 }
 
 function readTeachers_(ss) {
-  return memo_('teachers:' + ss.getId(), () => readTeachersRaw_(ss));
+  return cached_(ss, 'teachers', () => readTeachersRaw_(ss), TEACHER_TTL);
 }
 function readTeachersRaw_(ss) {
   const sh = ss.getSheetByName(SHEET.teachers);
@@ -231,15 +250,35 @@ function readTeachersRaw_(ss) {
   }));
 }
 
+/** 첫 화면에서 바로 보여 줄 학급 자료(담임은 자기 반, 관리자는 마지막으로 본 반). 왕복 한 번을 줄임. */
+function bootClass_(ss, settings, isAdmin, pref) {
+  try {
+    let g, c;
+    if (isAdmin) {
+      g = Number(pref && pref.grade); c = Number(pref && pref.cls);
+      const cl = classesByGrade_(ss, settings.grades);
+      if (!(cl[g] || []).includes(c)) { g = settings.grades[0]; c = (cl[g] || [])[0]; }
+    } else {
+      const me = myClass_(ss); if (!me) return null; g = me.grade; c = me.cls;
+    }
+    if (!g || !c) return null;
+    const d = classData_(ss, g, c); d.grade = g; d.cls = c; return d;
+  } catch (e) { return null; }
+}
+
 /** 한 학급의 명부와 지금까지 입력한 내용. */
 function getClassData(grade, cls, token) {
   grade = Number(grade); cls = Number(cls);
   const ss = examSheet_();
   assertCanEdit_(ss, grade, cls, token);
+  return classData_(ss, grade, cls);
+}
+
+function classData_(ss, grade, cls) {
   return {
     roster: rosterOf_(ss, grade, cls),
-    entries: readEntries_(ss).filter(e => e.grade === grade && e.cls === cls),
-    status: readStatus_(ss).filter(s => s.grade === grade && s.cls === cls),
+    entries: readEntriesFast_(ss).filter(e => e.grade === grade && e.cls === cls),
+    status: readStatusFast_(ss).filter(s => s.grade === grade && s.cls === cls),
   };
 }
 
@@ -287,6 +326,8 @@ function saveSlot(p) {
     st = replaceRows_(ensureSheet_(ss, SHEET.status, HEADERS.status), same, (p.clear && !list.length) ? [] :
       [[p.date, p.period, grade, cls, list.length ? '입력완료' : '결시없음', list.length, email, now]]);
     const fmt = rows => rows.length ? rows.map(r => r[4] + '번 ' + r[7]).join(', ') : '(없음)';
+    putCache_(ss.getId(), 'entries', en.rows.filter(r => r[0]), ROWS_TTL);
+    putCache_(ss.getId(), 'status', st.rows.filter(r => r[0]), ROWS_TTL);
     appendLog_(ss, who, p.date + ' ' + p.period, grade + '학년 ' + cls + '반',
       fmt(en.removed), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : '결시없음');
   } finally {
@@ -324,8 +365,10 @@ function saveNoneMany(p) {
   lock.waitLock(20000);
   let st, entryRows, skipped, done;
   try {
-    const en = ensureSheet_(ss, SHEET.entries, HEADERS.entries);
-    entryRows = en.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && mine(r));
+    ensureSheet_(ss, SHEET.entries, HEADERS.entries);
+    const allEntries = rowsOf_(ss, SHEET.entries);
+    putCache_(ss.getId(), 'entries', allEntries, ROWS_TTL);
+    entryRows = allEntries.filter(r => mine(r));
     const hasList = {};
     entryRows.forEach(r => { hasList[key(r)] = true; });
     skipped = Object.keys(want).filter(k => hasList[k]);
@@ -335,6 +378,7 @@ function saveNoneMany(p) {
       const set = {}; done.forEach(k => { set[k] = true; });
       st = replaceRows_(ensureSheet_(ss, SHEET.status, HEADERS.status), r => mine(r) && set[key(r)],
         done.map(k => { const d = k.split('|'); return [d[0], d[1], grade, cls, '결시없음', 0, email, now]; }));
+      putCache_(ss.getId(), 'status', st.rows.filter(r => r[0]), ROWS_TTL);
       appendLog_(ss, who, done.map(k => k.replace('|', ' ')).join(', '), grade + '학년 ' + cls + '반', '', '결시없음(일괄)');
     }
   } finally {
@@ -346,7 +390,7 @@ function saveNoneMany(p) {
     data: {
       roster: rosterOf_(ss, grade, cls),
       entries: entryRows.map(entryFromRow_),
-      status: (st ? st.rows.filter(r => r[0] && mine(r)).map(statusFromRow_) : readStatus_(ss).filter(x => x.grade === grade && x.cls === cls)),
+      status: (st ? st.rows.filter(r => r[0] && mine(r)).map(statusFromRow_) : readStatusFast_(ss).filter(x => x.grade === grade && x.cls === cls)),
     },
   };
 }
@@ -491,6 +535,7 @@ function copyTeachersFrom_(prevId, ss) {
     if (!prev || prev.getLastRow() < 2) return;
     const rows = prev.getRange(2, 1, prev.getLastRow() - 1, HEADERS.teachers.length).getDisplayValues();
     ensureSheet_(ss, SHEET.teachers, HEADERS.teachers).getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+    dropCache_(ss.getId(), ['teachers']);
   } catch (e) { /* 이전 시트를 못 열면 새로 등록 */ }
 }
 
@@ -565,7 +610,17 @@ function examSheetId_() {
 function examSheet_() {
   const id = examSheetId_();
   if (!id) throw new Error('아직 시험이 설정되지 않았습니다. 시험본부 화면에서 [시험 전환]을 해 주세요.');
-  return memo_('ss', () => SpreadsheetApp.openById(id));
+  // 캐시만으로 끝나는 요청은 시트를 열지 않도록, 실제로 필요할 때만 openById
+  return memo_('ss', () => {
+    const real = () => memo_('ssReal', () => SpreadsheetApp.openById(id));
+    return {
+      getId: () => id,
+      getUrl: () => 'https:' + '//docs.google.com/spreadsheets/d/' + id + '/edit',
+      getName: () => real().getName(),
+      getSheetByName: n => real().getSheetByName(n),
+      insertSheet: n => real().insertSheet(n),
+    };
+  });
 }
 
 /** 초기 설정 시트의 A열 항목명 → B열 값. */
@@ -629,10 +684,20 @@ function readSchedule_(ss, grades) {
   return out;
 }
 
+/** 시트를 직접 읽음(시험본부·점검용). 읽은 값으로 캐시도 새로 고침. */
 function readEntries_(ss) {
-  const sh = ss.getSheetByName(SHEET.entries);
+  const rows = rowsOf_(ss, SHEET.entries);
+  putCache_(ss.getId(), 'entries', rows, ROWS_TTL);
+  return rows.map(entryFromRow_);
+}
+/** 캐시 우선(담임 화면용). */
+function readEntriesFast_(ss) {
+  return cached_(ss, 'entries', () => rowsOf_(ss, SHEET.entries), ROWS_TTL).map(entryFromRow_);
+}
+function rowsOf_(ss, name) {
+  const sh = ss.getSheetByName(name);
   if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(entryFromRow_);
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]);
 }
 
 function entryFromRow_(r) {
@@ -643,9 +708,12 @@ function entryFromRow_(r) {
 }
 
 function readStatus_(ss) {
-  const sh = ss.getSheetByName(SHEET.status);
-  if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0]).map(statusFromRow_);
+  const rows = rowsOf_(ss, SHEET.status);
+  putCache_(ss.getId(), 'status', rows, ROWS_TTL);
+  return rows.map(statusFromRow_);
+}
+function readStatusFast_(ss) {
+  return cached_(ss, 'status', () => rowsOf_(ss, SHEET.status), ROWS_TTL).map(statusFromRow_);
 }
 
 function statusFromRow_(r) {

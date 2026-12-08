@@ -223,7 +223,7 @@ const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'
 const tag=r=>`<span class="tag" style="background:${RC[r]||'var(--d)'}">${esc(r)}</span>`;
 const call=(fn,...a)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(e=>no(e&&e.message||String(e)))[fn](...a));
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-let B,CD=null,slotIdx=0,draft=[],dirty=false,pick='',DB=null,ME=null;
+let BOOT=null,B,CD=null,slotIdx=0,draft=[],dirty=false,pick='',DB=null,ME=null;
 const token=()=>'';
 
 function hint(t,err){$('hint').textContent=t||'';$('hint').className='hint'+(err?' err':'');}
@@ -237,7 +237,9 @@ async function loadClass(){
   if(dirty&&!confirmLeave())return;
   store.set('absence.class',g()+'-'+c());
   hint('불러오는 중…');
-  try{CD=await call('getClassData',g(),c(),token());hint('');}catch(e){hint(e,true);CD=null;}
+  const bd=BOOT;BOOT=null;
+  if(bd&&bd.grade===g()&&bd.cls===c()){CD=bd;hint('');}
+  else{try{await saveQ;CD=await call('getClassData',g(),c(),token());hint('');}catch(e){hint(e,true);CD=null;}}
   slotIdx=Math.min(slotIdx,Math.max(slotsFor(g()).length-1,0));loadDraft();renderT();
 }
 function confirmLeave(){hint('저장하지 않은 명단이 있어요. 먼저 [이 교시 저장]을 눌러 주세요.',true);return false;}
@@ -270,7 +272,7 @@ $('bulkBtn').onclick=async()=>{const picked=[...$('bulkList').querySelectorAll('
   if(!picked.length)return hint('결시자 없음으로 제출할 교시를 골라 주세요.',true);
   const b=$('bulkBtn');if(!b.dataset.sure){b.dataset.sure='1';b.textContent=`${picked.length}개 교시를 결시자 없음으로 제출할까요? 한 번 더 누르세요`;return;}
   delete b.dataset.sure;b.disabled=true;b.textContent='제출 중…';hint('저장 중…');
-  try{const r=await call('saveNoneMany',{token:token(),grade:g(),cls:c(),slots:picked});CD=r.data;loadDraft();
+  try{await saveQ;const r=await call('saveNoneMany',{token:token(),grade:g(),cls:c(),slots:picked});CD=r.data;loadDraft();
     hint(`${r.done.length}개 교시를 결시자 없음으로 제출했어요.`+(r.skipped.length?` 결시자 명단이 있는 ${r.skipped.join(', ')}은(는) 건너뛰었어요.`:''));
     $('bulkList').querySelectorAll('input').forEach(x=>x.checked=false);}
   catch(e){hint(e,true);}
@@ -311,21 +313,30 @@ $('addBtn').onclick=async()=>{const n=selNum;if(!n)return hint('번호를 먼저
   const r=pick;selNum=0;pick='';
   await save(next,`${n}번 ${nameOf(n)} (${r}) 등록했어요.`);};
 $('list').onclick=async e=>{const b=e.target.closest('.x');if(!b)return;const x=draft[+b.dataset.i];
-  if(!b.dataset.sure){b.dataset.sure='1';b.classList.add('sure');b.textContent='정말 삭제';return;}
   const next=draft.filter((_,i)=>i!==+b.dataset.i);
   if(!next.length){hint('명단이 비면 미입력 상태가 돼요. 결시자가 없으면 위의 [결시자 없음으로 제출]을 눌러 주세요.');}
-  await save(next,`${x.num}번을 명단에서 뺐어요.`,!next.length);};
-async function save(list,msg,clear){const s=cur();if(!s)return false;
-  const btns=['addBtn','noneBtn','sameBtn'];btns.forEach(id=>$(id).disabled=true);let ok=false;
-  const prev=draft;draft=list.map(x=>({...x,name:x.name||nameOf(x.num)}));renderT();hint('저장 중… (화면에는 먼저 반영했어요)');
-  try{CD=await call('saveSlot',{token:token(),grade:g(),cls:c(),date:s.date,period:s.period,clear:!!clear,list:list.map(x=>({num:x.num,reason:x.reason,note:x.note}))});
-    loadDraft();hint(msg||(list.length?`${list.length}명 등록했어요.`:'결시자 없음으로 제출했어요.'));ok=true;}
-  catch(e){draft=prev;hint('저장하지 못했어요: '+e,true);}
-  btns.forEach(id=>$(id).disabled=false);renderT();return ok;}
+  save(next,`${x.num}번을 명단에서 뺐어요.`,!next.length);};
+/* 저장은 뒤에서 차례로 처리하고 화면은 바로 바꿈(기다리지 않고 계속 입력 가능) */
+let saveQ=Promise.resolve(),inflight=0;
+function applyLocal(s,list,clear){if(!CD)return;const same=x=>x.date===s.date&&x.period===s.period;
+  CD.entries=CD.entries.filter(e=>!same(e)).concat(list.map(x=>({date:s.date,period:s.period,grade:g(),cls:c(),num:x.num,name:x.name||nameOf(x.num),reason:x.reason,note:x.note||''})));
+  CD.status=CD.status.filter(x=>!same(x));if(!(clear&&!list.length))CD.status.push({date:s.date,period:s.period,grade:g(),cls:c(),state:list.length?'입력완료':'결시없음',count:list.length,by:'저장 중…',at:''});}
+function save(list,msg,clear){const s=cur();if(!s)return false;
+  list=list.map(x=>({...x,name:x.name||nameOf(x.num)}));
+  applyLocal(s,list,clear);draft=list.map(x=>({...x}));renderT();
+  inflight++;hint('저장 중… (계속 입력해도 돼요)');const gr=g(),cl=c();
+  const body={token:token(),grade:gr,cls:cl,date:s.date,period:s.period,clear:!!clear,list:list.map(x=>({num:x.num,reason:x.reason,note:x.note}))};
+  saveQ=saveQ.then(()=>call('saveSlot',body)).then(r=>{inflight--;
+      if(!inflight&&g()===gr&&c()===cl){CD=r;loadDraft();renderT();}
+      if(!inflight)hint(msg||(list.length?`${list.length}명 등록했어요.`:'결시자 없음으로 제출했어요.'));},
+    async e=>{inflight--;hint('저장하지 못했어요: '+e+' 화면을 저장된 내용으로 되돌렸어요.',true);
+      try{CD=await call('getClassData',g(),c(),token());}catch(_){}
+      loadDraft();renderT();});
+  return true;}
 $('noneBtn').onclick=()=>{const s=cur();if(!s)return;
   if(draft.length&&!$('noneBtn').dataset.sure){$('noneBtn').dataset.sure='1';return hint(`명단에 ${draft.length}명이 있어요. 모두 지우고 결시자 없음으로 제출하려면 한 번 더 누르세요.`,true);}
   delete $('noneBtn').dataset.sure;save([],`${s.date} ${s.period} 결시자 없음으로 제출했어요.`);};
-window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(dirty||inflight){e.preventDefault();e.returnValue='';}});
 
 /* ── 시험본부 ── */
 async function loadDash(){$('updated').textContent='불러오는 중…';
@@ -430,7 +441,8 @@ function showLogin(b){const url=b.appUrl||'';
     <p>${b.email?`지금 <b>${esc(b.email)}</b> 계정으로 접속되어 있어요. `:'지금 학교 구글 계정으로 로그인되어 있지 않아요. '}이 앱은 <b>${esc((b.domains||['goedu.kr']).join(', '))}</b> 구글 계정으로 로그인해야 쓸 수 있어요.</p>
     <p><a class="btn" href="${esc(go)}" target="_top" rel="noopener">goedu.kr 계정으로 로그인</a></p>
     <p class="foot">로그인한 뒤 이 화면으로 돌아오지 않으면 앱 주소를 다시 열어 주세요. 여러 계정이 로그인된 경우 goedu.kr 계정을 고르면 돼요.</p></div>`;}
-call('getBootstrap').then(async b=>{B=b;if(b.needLogin)return showLogin(b);$('loading').hidden=true;$('head').hidden=false;
+const PREF=(store.get('absence.class')||'').split('-').map(Number);
+call('getBootstrap',{grade:PREF[0]||0,cls:PREF[1]||0}).then(async b=>{B=b;BOOT=b.classData||null;if(b.needLogin)return showLogin(b);$('loading').hidden=true;$('head').hidden=false;
   $('who').textContent=b.email+(b.isAdmin?' · 관리자':'');
   if(b.noExam){$('examName').textContent='시험이 아직 설정되지 않았어요';$('viewH').hidden=false;$('ownerPanel').hidden=false;
     [...$('viewH').children].forEach(el=>{if(el.id!=='ownerPanel')el.hidden=true;});return;}
