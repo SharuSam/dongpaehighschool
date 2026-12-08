@@ -116,8 +116,10 @@ function getBootstrap() {
   };
 }
 
+/** 로그인 뒤 돌아올 앱 주소. 스크립트 속성 APP_URL 이 있으면 그 값(ScriptApp 은 추가 권한이 필요해 쓰지 않음). */
 function appUrl_() {
-  try { return ScriptApp.getService().getUrl(); } catch (e) { return ''; }
+  return PropertiesService.getScriptProperties().getProperty('APP_URL') ||
+    'https://script.google.com/a/macros/goedu.kr/s/AKfycbzdWltsqkLVM3jo-7PuDvGwpHAZOAToY1owzkkLpZOZ_y9J3UnzfD0fVYGFIch-bBMN/exec';
 }
 
 /* ───────────── 담임 등록·로그인 ───────────── */
