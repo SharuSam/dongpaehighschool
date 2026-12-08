@@ -947,3 +947,10 @@ function getElectives(reload) {
     }),
   };
 }
+
+/** 편집기에서 한 번 실행: 드라이브 읽기 권한을 승인하고, 선택과목 파일 인식 결과를 실행 로그에 보여 줍니다. */
+function checkElectives() {
+  const r = getElectives(true);
+  console.log(JSON.stringify(r, null, 1));
+  return r;
+}
