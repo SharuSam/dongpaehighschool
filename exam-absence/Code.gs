@@ -84,7 +84,9 @@ function doGet() {
 
 /** 화면이 처음 열릴 때: 사용자 역할, 시험 정보, 일정, 반 목록. */
 function getBootstrap() {
-  const email = currentEmail_();
+  // 로그인하지 않았거나 학교 밖 계정이면 Google 이 이메일을 알려 주지 않음 → 안내 화면
+  const email = (Session.getActiveUser().getEmail() || '').toLowerCase();
+  if (!email) return { needLogin: true, appUrl: appUrl_() };
   const owner = isOwner_(email);
   const id = examSheetId_();
   if (!id) {
@@ -95,7 +97,7 @@ function getBootstrap() {
   const settings = getSettings_(ss);
   const isAdmin = owner || adminsOf_(ss, settings).indexOf(email) >= 0;
   if (!isAdmin && !inAllowedDomain_(email, settings)) {
-    throw new Error(email + ' 계정은 입력 권한이 없습니다. 학교(' + settings.domains.join(', ') + ') 계정으로 접속해 주세요.');
+    return { needLogin: true, email: email, domains: settings.domains, appUrl: appUrl_() };
   }
   return {
     email: email,
@@ -112,6 +114,10 @@ function getBootstrap() {
     me: myClass_(ss),
     teachers: isAdmin ? readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at })) : [],
   };
+}
+
+function appUrl_() {
+  try { return ScriptApp.getService().getUrl(); } catch (e) { return ''; }
 }
 
 /* ───────────── 담임 등록·로그인 ───────────── */
