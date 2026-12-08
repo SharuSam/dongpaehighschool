@@ -769,7 +769,7 @@ function appendLog_(ss, email, where, col, before, after) {
  * 일정표의 과목명(예: '경제/지구시스템과학')과 맞춰, 그 교시엔 해당 과목 학생 번호만 담임 화면에 보여 줍니다.
  * 과목명을 찾지 못한 교시나 파일이 없는 학년은 전체 번호를 보여 줍니다. */
 const ELECT_TTL = 21600;
-const ELECT_ON = false; // 2026-12-09 사용자 요청으로 끔: 모든 교시에 전체 번호 표시
+const ELECT_ON = true; // false 로 두면 선택과목 거르기를 끄고 모든 교시에 전체 번호 표시
 
 function electives_(ss) {
   return memo_('elect:' + ss.getId(), () => {
