@@ -91,6 +91,8 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
 .reg td .link{color:var(--c)}
 #loading{padding:40px 16px;text-align:center;color:var(--mut)}
 @media print{.tabs,.filters,.panel,#viewT{display:none!important}#viewH{display:block!important}}
+.foot.err{color:var(--c)}
+.admins{list-style:none;padding:0;margin:8px 0 0}.admins li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line,#e5e5e5)}
 </style>
 </head>
 <body>
@@ -192,6 +194,17 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
       <button class="btn ghost" id="checkBtn">현재 시험 점검</button>
     </div>
     <div id="report"></div>
+  </div>
+
+  <div class="panel" id="adminPanel" hidden>
+    <h2>시험본부 담당자</h2>
+    <p class="foot">이 시험의 시험본부 화면을 볼 수 있는 계정이에요. 시험마다 바꿀 수 있고, 다음 시험으로 전환하면 지금 명단이 그대로 넘어가요.</p>
+    <ul class="admins" id="adminList"></ul>
+    <div class="filters" style="margin-top:8px">
+      <input id="adminNew" type="email" placeholder="이름@goedu.kr" style="flex:1;min-width:200px">
+      <button class="btn" id="adminAdd">담당자 추가</button>
+    </div>
+    <p class="foot" id="adminHint"></p>
   </div>
 
   <div class="panel" id="regPanel" hidden>
@@ -378,6 +391,18 @@ $('regTable').onclick=async e=>{const b=e.target.closest('button');if(!b)return;
   if(!b.dataset.sure){b.dataset.sure='1';b.textContent='한 번 더 누르면 해제';return;}
   b.textContent='해제 중…';try{renderReg(await call('resetTeacher',+b.dataset.g,+b.dataset.c));}catch(err){b.textContent=String(err);}};
 
+let ADM=[];
+function renderAdmins(list){ADM=list||[];$('adminList').innerHTML=ADM.length?ADM.map((x,i)=>`<li><span>${esc(x)}</span><button class="link" data-i="${i}">삭제</button></li>`).join(''):'<li class="foot">아직 정한 담당자가 없어요(앱을 배포한 계정만 볼 수 있어요).</li>';}
+async function saveAdmins(next,msg){$('adminHint').textContent='저장 중…';$('adminHint').className='foot';
+  try{renderAdmins(await call('setAdmins',next));$('adminHint').textContent=msg;}catch(err){$('adminHint').textContent=String(err);$('adminHint').className='foot err';}}
+$('adminAdd').onclick=()=>{const v=$('adminNew').value.trim().toLowerCase();if(!v)return;
+  if(ADM.includes(v)){$('adminHint').textContent='이미 있는 계정이에요.';return;}
+  $('adminNew').value='';saveAdmins(ADM.concat([v]),v+' 을(를) 담당자로 추가했어요.');};
+$('adminNew').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('adminAdd').click();}};
+$('adminList').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(!b.dataset.sure){b.dataset.sure='1';b.textContent='한 번 더 누르면 삭제';return;}
+  const v=ADM[+b.dataset.i];saveAdmins(ADM.filter((_,i)=>i!==+b.dataset.i),v+' 을(를) 담당자에서 뺐어요.');};
+
 call('getBootstrap').then(async b=>{B=b;$('loading').hidden=true;$('head').hidden=false;
   $('who').textContent=b.email+(b.isAdmin?' · 관리자':'');
   if(b.noExam){$('examName').textContent='시험이 아직 설정되지 않았어요';$('viewH').hidden=false;$('ownerPanel').hidden=false;
@@ -393,6 +418,7 @@ call('getBootstrap').then(async b=>{B=b;$('loading').hidden=true;$('head').hidde
     $('fDay').innerHTML='<option value="">전체</option>'+[...new Set(b.schedule.map(s=>s.date))].map(d=>`<option>${esc(d)}</option>`).join('');
     $('fGr').innerHTML='<option value="0">전체</option>'+b.grades.map(x=>`<option value="${x}">${x}학년</option>`).join('');
     $('regPanel').hidden=false;renderReg(b.teachers);
+    $('adminPanel').hidden=false;renderAdmins(b.admins);
   }else{
     gradeOpts('rG','rC',true);gradeOpts('lG','lC',false);
     const tk=store.get(TK);

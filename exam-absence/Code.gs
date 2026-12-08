@@ -94,13 +94,13 @@ function getBootstrap() {
   }
   const ss = examSheet_();
   const settings = getSettings_(ss);
-  const isAdmin = owner || settings.admins.indexOf(email) >= 0;
+  const isAdmin = owner || adminsOf_(ss, settings).indexOf(email) >= 0;
   if (!isAdmin && !inAllowedDomain_(email, settings)) {
     throw new Error(email + ' 계정은 입력 권한이 없습니다. 학교(' + settings.domains.join(', ') + ') 계정으로 접속해 주세요.');
   }
   return {
     email: email,
-    isOwner: owner,
+    isOwner: isAdmin, // 시험본부 담당자도 시험 전환 가능
     isAdmin: isAdmin,
     examName: settings.examName || ss.getName(),
     sheetUrl: isAdmin ? ss.getUrl() : '',
@@ -109,6 +109,7 @@ function getBootstrap() {
     schedule: readSchedule_(ss, settings.grades),
     reasons: REASONS,
     registered: readTeachers_(ss).map(t => t.grade + '-' + t.cls),
+    admins: isAdmin ? adminsOf_(ss, settings) : [],
     teachers: isAdmin ? readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at })) : [],
   };
 }
@@ -303,7 +304,9 @@ function getDashboard() {
  */
 function switchExam(urlOrId) {
   const email = currentEmail_();
-  if (!isOwner_(email)) throw new Error('시험 전환은 담당자만 할 수 있습니다.');
+  let can = isOwner_(email);
+  if (!can && examSheetId_()) { try { can = adminsOf_(examSheet_()).indexOf(email) >= 0; } catch (e) {} }
+  if (!can) throw new Error('시험 전환은 시험본부 담당자만 할 수 있습니다.');
   const m = String(urlOrId || '').match(/[-\w]{25,}/);
   if (!m) throw new Error('구글 시트 주소를 확인해 주세요.');
   let ss;
@@ -312,6 +315,7 @@ function switchExam(urlOrId) {
   clearCache_(ss.getId());
   const report = prepareExamSheet_(ss, email);
   copyTeachersFrom_(examSheetId_(), ss);
+  copyAdminsFrom_(examSheetId_(), ss.getId());
   PropertiesService.getScriptProperties().setProperty('EXAM_SHEET_ID', ss.getId());
   return report;
 }
@@ -322,6 +326,47 @@ function checkExam() {
   assertAdmin_(ss);
   clearCache_(ss.getId());
   return prepareExamSheet_(ss, currentEmail_());
+}
+
+/* ───────────── 시험본부 담당자 ─────────────
+ * 시험마다 스크립트 속성 'ADMINS:<시트ID>'에 저장(초기 설정 시트가 보호되어 있어도 앱에서 바꿀 수 있게).
+ * 아직 앱에서 정한 적이 없으면 초기 설정의 '관리자 이메일'을 씁니다. 앱을 배포한 계정은 항상 담당자입니다. */
+function adminKey_(id) { return 'ADMINS:' + id; }
+
+function adminsOf_(ss, settings) {
+  return memo_('admins:' + ss.getId(), () => {
+    const raw = PropertiesService.getScriptProperties().getProperty(adminKey_(ss.getId()));
+    if (raw !== null) { try { return JSON.parse(raw); } catch (e) {} }
+    return (settings || getSettings_(ss)).admins;
+  });
+}
+
+/** 시험본부 담당자 목록 저장(담당자만). 이메일 목록을 통째로 바꿉니다. */
+function setAdmins(list) {
+  const ss = examSheet_();
+  assertAdmin_(ss);
+  const email = currentEmail_();
+  const clean = [];
+  (list || []).forEach(x => {
+    const v = String(x || '').trim().toLowerCase();
+    if (!v) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) throw new Error(v + ' 은(는) 이메일 주소가 아닙니다.');
+    if (clean.indexOf(v) < 0) clean.push(v);
+  });
+  if (!clean.length && !isOwner_(email)) throw new Error('담당자를 한 명 이상 남겨 주세요.');
+  const before = adminsOf_(ss).join(', ');
+  PropertiesService.getScriptProperties().setProperty(adminKey_(ss.getId()), JSON.stringify(clean));
+  delete MEMO_['admins:' + ss.getId()];
+  appendLog_(ss, email, '시험본부 담당자', '', before, clean.join(', '));
+  return clean;
+}
+
+/** 시험 전환 때, 새 시험에 담당자가 정해지지 않았으면 이전 시험 담당자를 그대로 가져옵니다(앱에서 바로 고칠 수 있음). */
+function copyAdminsFrom_(prevId, newId) {
+  const props = PropertiesService.getScriptProperties();
+  if (!prevId || prevId === newId || props.getProperty(adminKey_(newId)) !== null) return;
+  const prev = props.getProperty(adminKey_(prevId));
+  if (prev !== null) props.setProperty(adminKey_(newId), prev);
 }
 
 /* ───────────── 시험 시트 준비 ───────────── */
@@ -423,7 +468,7 @@ function inAllowedDomain_(email, settings) {
 }
 
 function isPrivileged_(ss, email, settings) {
-  return isOwner_(email) || (settings || getSettings_(ss)).admins.indexOf(email) >= 0;
+  return isOwner_(email) || adminsOf_(ss, settings).indexOf(email) >= 0;
 }
 
 /**
@@ -447,7 +492,7 @@ function assertCanEdit_(ss, grade, cls, token, skipTeacher) {
 
 function assertAdmin_(ss) {
   const email = currentEmail_();
-  if (isOwner_(email) || getSettings_(ss).admins.indexOf(email) >= 0) return;
+  if (isOwner_(email) || adminsOf_(ss).indexOf(email) >= 0) return;
   throw new Error('시험본부 화면을 볼 권한이 없습니다. 초기 설정의 관리자 이메일을 확인해 주세요.');
 }
 
