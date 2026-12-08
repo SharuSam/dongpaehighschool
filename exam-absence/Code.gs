@@ -32,6 +32,7 @@ const SHEET = {
 };
 
 const REASONS = ['인정결', '병결', '미인정결', '기타'];
+const NO_EXAM = /^(자습|하교|자율학습|-)$/;
 
 /* ───────────── 속도: 한 번의 요청 안에서 같은 시트를 다시 읽지 않도록 기억 ─────────────
  * Apps Script 는 요청마다 새로 실행되므로 이 객체는 한 요청 동안만 살아 있습니다.
@@ -680,7 +681,7 @@ function readSchedule_(ss, grades) {
     const subjects = {};
     grades.forEach(g => {
       const v = (r[1 + g] || '').replace(/\s*\n\s*/g, ' ').trim();
-      if (v) subjects[g] = v;
+      if (v && !NO_EXAM.test(v)) subjects[g] = v; // 자습·하교는 시험이 없는 교시
     });
     if (Object.keys(subjects).length) out.push({ date: date, period: period, subjects: subjects });
   });
@@ -770,7 +771,11 @@ function appendLog_(ss, email, where, col, before, after) {
 const ELECT_TTL = 21600;
 
 function electives_(ss) {
-  return memo_('elect:' + ss.getId(), () => cached_(ss, 'elect', () => loadElectives_(ss), ELECT_TTL));
+  return memo_('elect:' + ss.getId(), () => {
+    const r = cached_(ss, 'elect', () => loadElectives_(ss), ELECT_TTL);
+    if (r.error) dropCache_(ss.getId(), ['elect']); // 권한 승인 전 오류 등은 캐시하지 않음
+    return r;
+  });
 }
 
 /** 같은 폴더에서 학년별 선택과목 파일을 찾아 읽음 → {grades:{2:{file, updated, subjects:[], students:{'반-번호':'이름|0101..'}}}, error} */
