@@ -771,7 +771,7 @@ function appendLog_(ss, email, where, col, before, after) {
  * 시험 시트와 같은 폴더에 'N학년 선택과목 현황.xlsx'(또는 같은 이름의 구글 시트)를 두면 자동으로 읽습니다.
  * 형식: 1행 '학년·반·번호·성명·성별', 1~2행에 과목명, 학생 줄의 과목 칸에 값(1)이 있으면 그 과목 수강.
  * 일정표의 과목명(예: '경제/지구시스템과학')과 맞춰, 그 교시엔 해당 과목 학생 번호만 담임 화면에 보여 줍니다.
- * 과목명을 찾지 못한 교시나 파일이 없는 학년은 전체 번호를 보여 줍니다. */
+ * 과목명을 찾지 못한 교시나 파일이 없는 학년은 전체 번호를 보여 줍니다. 파일에 없는 학생은 선택과목 교시에서 빠집니다. */
 const ELECT_TTL = 21600;
 const ELECT_ON = true; // false 로 두면 선택과목 거르기를 끄고 모든 교시에 전체 번호 표시
 
@@ -930,7 +930,7 @@ function pickFor_(ss, grade, cls) {
       if (!idx) return;
       const nums = roster.filter(r => {
         const v = t.students[cls + '-' + r.num];
-        if (!v) return true; // 파일에 없는 학생(전입 등)은 그대로 보여 줌
+        if (!v) return false; // 선택과목 파일에 없는 학생은 응시 대상이 아님
         const bits = v.split('|')[1] || '';
         return idx.some(i => bits[i] === '1');
       }).map(r => r.num);
