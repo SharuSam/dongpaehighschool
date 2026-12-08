@@ -253,7 +253,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
   </div>
 </section>
 </main>
-<footer id="foot"><div class="in"><b>동패고등학교</b> 정기시험 결시자 현황 (교직원용)<br>경기도 파주시 교하로 350 · 교무실 031-956-8677<br>휴대폰에서는 브라우저 메뉴의 <b>홈 화면에 추가</b>로 앱처럼 쓸 수 있습니다.<br><span class="pill">결시 문의 · 시험본부</span><div class="ver">앱 버전 18 · 2026-12-09</div></div></footer>
+<footer id="foot"><div class="in"><b>동패고등학교</b> 정기시험 결시자 현황 (교직원용)<br>경기도 파주시 교하로 350 · 교무실 031-956-8677<br>휴대폰에서는 브라우저 메뉴의 <b>홈 화면에 추가</b>로 앱처럼 쓸 수 있습니다.<br><span class="pill">결시 문의 · 시험본부</span><div class="ver">앱 버전 19 · 2026-12-09</div></div></footer>
 
 <script>
 {
@@ -505,7 +505,8 @@ function showLogin(b){const url=b.appUrl||'';
     <p><a class="btn" href="${esc(go)}" target="_top" rel="noopener">goedu.kr 계정으로 로그인</a></p>
     <p class="foot">로그인한 뒤 이 화면으로 돌아오지 않으면 앱 주소를 다시 열어 주세요. 여러 계정이 로그인된 경우 goedu.kr 계정을 고르면 돼요.</p></div>`;}
 const PREF=(store.get('absence.class')||'').split('-').map(Number);
-call('getBootstrap',{grade:PREF[0]||0,cls:PREF[1]||0}).then(async b=>{B=b;BOOT=b.classData||null;if(b.needLogin)return showLogin(b);$('loading').hidden=true;$('head').hidden=false;
+const PRE=<?!= boot ?>;
+(PRE?Promise.resolve(PRE):call('getBootstrap',{grade:PREF[0]||0,cls:PREF[1]||0})).then(async b=>{B=b;BOOT=b.classData||null;if(b.needLogin)return showLogin(b);$('loading').hidden=true;$('head').hidden=false;
   $('who').textContent=b.email+(b.isAdmin?' · 관리자':'');
   if(b.noExam){$('examName').textContent='시험이 아직 설정되지 않았어요';$('viewH').hidden=false;$('ownerPanel').hidden=false;
     [...$('viewH').children].forEach(el=>{if(el.id!=='ownerPanel')el.hidden=true;});return;}

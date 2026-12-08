@@ -36,13 +36,13 @@ const NO_EXAM = /^(자습|하교|자율학습|-)$/;
 
 /* ───────────── 속도: 한 번의 요청 안에서 같은 시트를 다시 읽지 않도록 기억 ─────────────
  * Apps Script 는 요청마다 새로 실행되므로 이 객체는 한 요청 동안만 살아 있습니다.
- * 명부·일정표·초기 설정은 자주 바뀌지 않아 CacheService 에도 5분 동안 담아 둡니다(시트를 열지 않고 바로 씀). */
+ * 명부·일정표·초기 설정은 자주 바뀌지 않아 CacheService 에도 6시간 담아 둡니다(시트를 열지 않고 바로 씀). */
 const MEMO_ = {};
 function memo_(key, fn) {
   if (!(key in MEMO_)) MEMO_[key] = fn();
   return MEMO_[key];
 }
-const CACHE_TTL = 300;
+const CACHE_TTL = 21600; // 6시간(최대). 초기 설정·명부·일정표를 손으로 고쳤으면 [현재 시험 점검]으로 바로 반영
 function cached_(ss, name, fn, ttl) {
   return memo_('c:' + ss.getId() + ':' + name, () => {
     const key = 'v1:' + ss.getId() + ':' + name;
@@ -94,7 +94,11 @@ const SETTING_ROWS = [
 /* ───────────── 웹앱 진입 ───────────── */
 
 function doGet() {
-  return HtmlService.createTemplateFromFile('Index').evaluate()
+  const t = HtmlService.createTemplateFromFile('Index');
+  // 첫 화면 자료를 페이지에 바로 넣어 서버 왕복 한 번을 줄임('/'는 \\/ 로 바꿔 HtmlService 주석 처리 문제를 피함)
+  t.boot = 'null';
+  try { t.boot = JSON.stringify(getBootstrap({})).replace(/</g, '\\u003c').replace(/\//g, '\\/'); } catch (e) {}
+  return t.evaluate()
     .setTitle('정기시험 결시자 현황')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -817,43 +821,51 @@ function loadElectives_(ss) {
   return out;
 }
 
-/** xlsx 첫 시트를 2차원 문자열 배열로 (Drive 고급 서비스 없이 압축을 풀어 읽음). */
+/** xlsx 첫 시트를 2차원 문자열 배열로 (Drive 고급 서비스 없이 압축을 풀어 읽음).
+ * XmlService 는 이 크기의 시트에 50초 가까이 걸려 정규식으로 바로 읽습니다(1초 안팎). */
 function xlsxRows_(blob) {
   const files = {};
   Utilities.unzip(blob.setContentType('application/zip')).forEach(b => { files[b.getName()] = b; });
-  const ns = XmlService.getNamespace('http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+  const unesc = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&');
+  const texts = x => { const out = []; const re = /<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g; let m; while ((m = re.exec(x))) out.push(m[1]); return unesc(out.join('')); };
   const strings = [];
   if (files['xl/sharedStrings.xml']) {
-    XmlService.parse(files['xl/sharedStrings.xml'].getDataAsString('UTF-8')).getRootElement().getChildren('si', ns)
-      .forEach(si => strings.push(textOf_(si, ns)));
+    const re = /<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g; let m;
+    const x = files['xl/sharedStrings.xml'].getDataAsString('UTF-8');
+    while ((m = re.exec(x))) strings.push(texts(m[1]));
   }
   const sheetName = Object.keys(files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort()[0];
   if (!sheetName) throw new Error('시트가 없습니다.');
-  const data = XmlService.parse(files[sheetName].getDataAsString('UTF-8')).getRootElement().getChild('sheetData', ns);
+  const xml = files[sheetName].getDataAsString('UTF-8');
   const out = [];
-  data.getChildren('row', ns).forEach(row => {
-    const r = Number(row.getAttribute('r').getValue()) - 1;
+  const reRow = /<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g;
+  const reCell = /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g;
+  const attr = (a, k) => { const m = a.match(new RegExp('\\b' + k + '="([^"]*)"')); return m ? m[1] : ''; };
+  let rm, rowNo = 0;
+  while ((rm = reRow.exec(xml))) {
+    const rAttr = attr(rm[1], 'r');
+    const r = (rAttr ? Number(rAttr) : rowNo + 1) - 1; rowNo = r + 1;
     const vals = [];
-    row.getChildren('c', ns).forEach(c => {
-      const ref = c.getAttribute('r').getValue().match(/^[A-Z]+/)[0];
+    let cm, colNo = 0;
+    const body = rm[2] || '';
+    reCell.lastIndex = 0;
+    while ((cm = reCell.exec(body))) {
+      const ref = (attr(cm[1], 'r').match(/^[A-Z]+/) || [''])[0];
       let col = 0; for (let i = 0; i < ref.length; i++) col = col * 26 + ref.charCodeAt(i) - 64;
-      const t = c.getAttribute('t') ? c.getAttribute('t').getValue() : '';
-      const v = c.getChild('v', ns);
+      if (!col) col = colNo + 1; colNo = col;
+      const t = attr(cm[1], 't'), inner = cm[2] || '';
+      const vm = inner.match(/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/);
       let val = '';
-      if (t === 's' && v) val = strings[Number(v.getText())] || '';
-      else if (t === 'inlineStr') val = c.getChild('is', ns) ? textOf_(c.getChild('is', ns), ns) : '';
-      else if (v) val = v.getText();
+      if (t === 's' && vm) val = strings[Number(vm[1])] || '';
+      else if (t === 'inlineStr') val = texts(inner);
+      else if (vm) val = unesc(vm[1]);
       vals[col - 1] = val;
-    });
+    }
     out[r] = vals;
-  });
+  }
   for (let i = 0; i < out.length; i++) out[i] = Array.from(out[i] || [], x => x == null ? '' : String(x));
   return out;
-}
-function textOf_(el, ns) {
-  const t = el.getChild('t', ns);
-  if (t) return t.getText();
-  return el.getChildren('r', ns).map(r => r.getChild('t', ns) ? r.getChild('t', ns).getText() : '').join('');
 }
 
 /** 표에서 머리글(번호 칸)과 과목 칸을 찾아 학생별 수강 과목을 만듦. */
