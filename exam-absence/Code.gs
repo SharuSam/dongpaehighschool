@@ -11,14 +11,13 @@
  *  - 결시 입력 : 결시자 한 명당 한 줄                               (앱이 만듦)
  *  - 제출 현황 : 학급 × 일자 × 교시별 '입력완료' / '결시없음'        (앱이 만듦)
  *  - 앱 기록   : 누가 언제 무엇을 저장했는지                         (앱이 만듦)
- *  - 담임 등록 : 학년 | 반 | 교사명 | 비밀번호(암호화) | ...         (앱이 만듦, 시험 전환 때 이전 시트에서 복사)
+ *  - 담임 등록 : 학년 | 반 | 교사명 | (빈칸) | (빈칸) | 담임 계정 | 등록 시각 (앱이 만듦, 시험 전환 때 이전 시트에서 복사)
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - EXAM_SHEET_ID : 지금 사용 중인 시험 시트 ID (시험 전환 때 앱이 바꿈)
  *  - OWNER_EMAILS  : 시험 전환을 할 수 있는 담당자 이메일 (쉼표 구분). 비워 두면 배포한 계정만.
- *  - APP_SECRET    : 로그인 유지용 서명 키 (앱이 자동으로 만듦, 지우면 모든 담임이 다시 로그인)
  *
- * 담임 권한: 처음 접속할 때 학년·반·교사명·비밀번호 4자리를 등록하면, 그 뒤로는 그 반만 입력할 수 있습니다.
+ * 담임 권한: 처음 접속할 때 학년·반·교사명을 등록하면 그 학교 계정이 그 반 담임으로 연결되어, 그 뒤로는 그 반만 입력할 수 있습니다(비밀번호 없음).
  * 관리자(초기 설정의 관리자 이메일)는 모든 반을 입력할 수 있고, 시험본부 화면에서 등록을 해제할 수 있습니다.
  */
 
@@ -110,67 +109,47 @@ function getBootstrap() {
     reasons: REASONS,
     registered: readTeachers_(ss).map(t => t.grade + '-' + t.cls),
     admins: isAdmin ? adminsOf_(ss, settings) : [],
+    me: myClass_(ss),
     teachers: isAdmin ? readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at })) : [],
   };
 }
 
 /* ───────────── 담임 등록·로그인 ───────────── */
 
-/** 담임 등록: 학년·반·교사명·비밀번호 4자리. 이미 등록된 반이면 거절합니다. */
+/** 담임 등록: 학년·반·교사명. 지금 접속한 학교 계정이 그 반 담임으로 연결됩니다(비밀번호 없음). */
 function registerTeacher(p) {
   const ss = examSheet_();
   const grade = Number(p.grade), cls = Number(p.cls);
   const name = String(p.name || '').trim().slice(0, 20);
-  const pin = String(p.pin || '');
+  const email = currentEmail_();
   assertCanEdit_(ss, grade, cls, null, true);
   if (!(classesByGrade_(ss, getSettings_(ss).grades)[grade] || []).includes(cls)) throw new Error('명부에 없는 학급입니다.');
   if (!name) throw new Error('교사명을 입력해 주세요.');
-  if (!/^\d{4}$/.test(pin)) throw new Error('비밀번호는 숫자 4자리로 입력해 주세요.');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (readTeachersRaw_(ss).some(t => t.grade === grade && t.cls === cls)) {
-      throw new Error(grade + '학년 ' + cls + '반은 이미 등록되어 있습니다. [비밀번호로 접속]을 이용하거나, 비밀번호를 잊었다면 시험본부(관리자)에 등록 해제를 요청해 주세요.');
-    }
-    const salt = Utilities.getUuid();
+    const list = readTeachersRaw_(ss);
+    const mine = list.find(t => t.by === email);
+    if (mine) throw new Error(email + ' 계정은 이미 ' + mine.grade + '학년 ' + mine.cls + '반 담임으로 등록되어 있습니다. 바꾸려면 시험본부에 요청해 주세요.');
+    const other = list.find(t => t.grade === grade && t.cls === cls);
+    if (other) throw new Error(grade + '학년 ' + cls + '반은 이미 ' + other.name + ' 선생님(' + other.by + ')으로 등록되어 있습니다. 잘못 등록되었다면 시험본부에 요청해 주세요.');
     const at = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
-    const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
-    sh.appendRow([grade, cls, name, hash_(salt + pin), salt, currentEmail_(), at]);
-    appendLog_(ss, currentEmail_(), '담임 등록', grade + '학년 ' + cls + '반', '', name);
-    return sessionFor_({ grade: grade, cls: cls, name: name, at: at });
+    ensureSheet_(ss, SHEET.teachers, HEADERS.teachers).appendRow([grade, cls, name, '', '', email, at]);
+    appendLog_(ss, email, '담임 등록', grade + '학년 ' + cls + '반', '', name);
+    return { grade: grade, cls: cls, name: name, email: email };
   } finally {
     lock.releaseLock();
   }
 }
 
-/** 비밀번호로 접속. 5번 틀리면 10분 동안 그 반 접속을 막습니다. */
-function loginTeacher(p) {
-  const ss = examSheet_();
-  const grade = Number(p.grade), cls = Number(p.cls);
-  assertCanEdit_(ss, grade, cls, null, true);
-  const t = readTeachers_(ss).find(x => x.grade === grade && x.cls === cls);
-  if (!t) throw new Error(grade + '학년 ' + cls + '반은 아직 등록되지 않았습니다. [담임교사 등록]을 먼저 해 주세요.');
-  const cache = CacheService.getScriptCache();
-  const key = 'fail-' + grade + '-' + cls;
-  const fails = Number(cache.get(key) || 0);
-  if (fails >= 5) throw new Error('비밀번호를 여러 번 틀려 10분 동안 접속이 막혔습니다. 잠시 후 다시 시도해 주세요.');
-  if (hash_(t.salt + String(p.pin || '')) !== t.hash) {
-    cache.put(key, String(fails + 1), 600);
-    throw new Error('비밀번호가 맞지 않습니다. (' + (fails + 1) + '/5)');
-  }
-  cache.remove(key);
-  return sessionFor_(t);
+/** 지금 접속한 계정의 담임 반(없으면 null). */
+function myClass_(ss) {
+  const email = currentEmail_();
+  const t = readTeachers_(ss).find(x => x.by === email);
+  return t ? { grade: t.grade, cls: t.cls, name: t.name, email: email } : null;
 }
 
-/** 저장해 둔 로그인 정보가 아직 유효한지 확인합니다. */
-function verifyTeacher(token) {
-  const ss = examSheet_();
-  const t = teacherFromToken_(ss, token);
-  if (!t) throw new Error('다시 로그인해 주세요.');
-  return { grade: t.grade, cls: t.cls, name: t.name };
-}
-
-/** 관리자: 담임 등록 해제(비밀번호 분실 등). */
+/** 관리자: 담임 등록 해제(잘못 등록한 경우 등). */
 function resetTeacher(grade, cls) {
   const ss = examSheet_();
   assertAdmin_(ss);
@@ -181,19 +160,16 @@ function resetTeacher(grade, cls) {
   return teacherList_(ss);
 }
 
-/**
- * 관리자: 담임 등록 수정. 교사명, 학년·반, 비밀번호(새 4자리, 비우면 그대로)를 바꿉니다.
- * 비밀번호나 학급을 바꾸면 그 반의 기존 로그인은 풀려서 새 비밀번호로 다시 접속해야 합니다.
- */
+/** 관리자: 담임 등록 수정. 교사명, 학년·반, 담임 계정(이메일)을 바꿉니다. */
 function updateTeacher(p) {
   const ss = examSheet_();
   assertAdmin_(ss);
   const grade = Number(p.grade), cls = Number(p.cls);
   const ng = Number(p.newGrade || grade), nc = Number(p.newCls || cls);
   const name = String(p.name || '').trim().slice(0, 20);
-  const pin = String(p.pin || '');
+  const email = String(p.email || '').trim().toLowerCase();
   if (!name) throw new Error('교사명을 입력해 주세요.');
-  if (pin && !/^\d{4}$/.test(pin)) throw new Error('비밀번호는 숫자 4자리로 입력해 주세요(바꾸지 않으려면 비워 두세요).');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('담임 계정(이메일)을 확인해 주세요.');
   const settings = getSettings_(ss);
   if (!(classesByGrade_(ss, settings.grades)[ng] || []).includes(nc)) throw new Error(ng + '학년 ' + nc + '반은 명부에 없는 학급입니다.');
   const lock = LockService.getScriptLock();
@@ -204,12 +180,11 @@ function updateTeacher(p) {
     if (!t) throw new Error(grade + '학년 ' + cls + '반은 등록되어 있지 않습니다.');
     const moved = ng !== grade || nc !== cls;
     if (moved && list.some(x => x.grade === ng && x.cls === nc)) throw new Error(ng + '학년 ' + nc + '반은 이미 등록되어 있습니다. 그 반을 먼저 해제해 주세요.');
-    let hash = t.hash, salt = t.salt, at = t.at;
-    if (pin) { salt = Utilities.getUuid(); hash = hash_(salt + pin); }
-    if (pin || moved) at = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    const dup = list.find(x => x.by === email && x !== t);
+    if (dup) throw new Error(email + ' 계정은 이미 ' + dup.grade + '학년 ' + dup.cls + '반 담임으로 등록되어 있습니다.');
     const sh = ensureSheet_(ss, SHEET.teachers, HEADERS.teachers);
-    replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, [[ng, nc, name, hash, salt, t.by, at]]);
-    const what = [t.name !== name ? '교사명 ' + t.name + '→' + name : '', moved ? '학급 ' + ng + '학년 ' + nc + '반으로' : '', pin ? '비밀번호 재설정' : ''].filter(Boolean).join(', ');
+    replaceRows_(sh, r => Number(r[0]) === grade && Number(r[1]) === cls, [[ng, nc, name, '', '', email, t.at]]);
+    const what = [t.name !== name ? '교사명 ' + t.name + '→' + name : '', moved ? '학급 ' + ng + '학년 ' + nc + '반으로' : '', t.by !== email ? '계정 ' + t.by + '→' + email : ''].filter(Boolean).join(', ');
     appendLog_(ss, currentEmail_(), '담임 등록 수정', grade + '학년 ' + cls + '반', t.name, what || '변경 없음');
   } finally {
     lock.releaseLock();
@@ -231,33 +206,10 @@ function teacherList_(ss) {
   return readTeachersRaw_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at }));
 }
 
-function sessionFor_(t) {
-  const body = [t.grade, t.cls, t.at].join('|');
-  return { token: body + '|' + sign_(body), grade: t.grade, cls: t.cls, name: t.name };
-}
-
-function teacherFromToken_(ss, token) {
-  const parts = String(token || '').split('|');
-  if (parts.length !== 4) return null;
-  const body = parts.slice(0, 3).join('|');
-  if (sign_(body) !== parts[3]) return null;
-  const grade = Number(parts[0]), cls = Number(parts[1]);
-  // 등록 시각까지 같아야 유효 → 등록 해제·재등록하면 예전 로그인은 무효
-  return readTeachers_(ss).find(t => t.grade === grade && t.cls === cls && t.at === parts[2]) || null;
-}
-
-function hash_(s) {
-  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8));
-}
-
-function sign_(s) {
-  const secret = memo_('secret', () => {
-    const props = PropertiesService.getScriptProperties();
-    let v = props.getProperty('APP_SECRET');
-    if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); props.setProperty('APP_SECRET', v); }
-    return v;
-  });
-  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(s, secret)).replace(/=+$/, '');
+/** (예전 이름 유지) 지금 접속한 계정의 담임 등록 정보. token 은 더 이상 쓰지 않습니다. */
+function teacherFromToken_(ss) {
+  const email = currentEmail_();
+  return readTeachers_(ss).find(t => t.by === email) || null;
 }
 
 function readTeachers_(ss) {
@@ -266,8 +218,8 @@ function readTeachers_(ss) {
 function readTeachersRaw_(ss) {
   const sh = ss.getSheetByName(SHEET.teachers);
   if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && r[1] && r[3]).map(r => ({
-    grade: Number(r[0]), cls: Number(r[1]), name: r[2], hash: r[3], salt: r[4], by: r[5], at: r[6],
+  return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && r[1] && r[5]).map(r => ({
+    grade: Number(r[0]), cls: Number(r[1]), name: r[2], by: String(r[5]).trim().toLowerCase(), at: r[6],
   }));
 }
 
@@ -535,8 +487,8 @@ function assertCanEdit_(ss, grade, cls, token, skipTeacher) {
   }
   if (skipTeacher) return settings;
   const t = teacherFromToken_(ss, token);
-  if (!t) throw new Error('로그인이 필요합니다. 페이지를 새로고침한 뒤 비밀번호로 접속해 주세요.');
-  if (t.grade !== grade || t.cls !== cls) throw new Error(t.grade + '학년 ' + t.cls + '반 담임으로 접속되어 있어 다른 반은 입력할 수 없습니다.');
+  if (!t) throw new Error(email + ' 계정은 아직 담임으로 등록되지 않았습니다. 페이지를 새로고침한 뒤 [담임교사 등록]을 해 주세요.');
+  if (t.grade !== grade || t.cls !== cls) throw new Error(t.grade + '학년 ' + t.cls + '반 담임으로 등록되어 있어 다른 반은 입력할 수 없습니다.');
   return settings;
 }
 
