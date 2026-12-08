@@ -130,6 +130,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
       <select id="cSel" aria-label="반"></select>
     </div>
     <button class="btn none" id="noneBtn">결시자 없음으로 제출</button>
+    <button class="btn ghost" id="undoNone" hidden>결시자 없음 취소 (미입력으로 되돌리기)</button>
     <details class="bulk" id="bulk"><summary>여러 교시 한 번에 결시자 없음으로 제출</summary>
       <p class="foot">결시자가 없는 교시를 모두 고른 뒤 [선택한 교시 결시자 없음 제출]을 누르세요. 이미 결시자 명단이 있는 교시는 고를 수 없어요.</p>
       <div class="bulkList" id="bulkList"></div>
@@ -153,7 +154,7 @@ table.t{border-collapse:collapse;width:100%;font-size:14px}
   <p class="foot" style="margin-top:12px">회색은 입력 완료, 초록은 결시자 없음, 흰색은 아직 미입력인 교시예요.</p>
   <div class="mine">
     <h2 id="mineTitle">우리 반 입력 현황</h2>
-    <p class="foot">[수정]을 누르면 그 교시로 이동해요. 명단에서 결시 종류를 바꾸거나 [삭제]로 뺄 수 있어요.</p>
+    <p class="foot">[수정]을 누르면 그 교시로 이동해요. 명단에서 결시 종류를 바꾸거나 [삭제]로 뺄 수 있고, 결시자 없음으로 낸 교시는 [결시자 없음 취소]로 미입력으로 되돌릴 수 있어요.</p>
     <div class="scroll"><table class="t" id="mine"></table></div>
   </div>
 </section>
@@ -261,6 +262,7 @@ function renderT(){
   renderMine();renderNums();renderBulk();
   const st2=stOf(s);delete $('noneBtn').dataset.sure;
   $('noneBtn').textContent=`${s.date.replace(/^\d{4}\.\s*/,'')} ${s.period} 결시자 없음으로 제출`+(st2&&st2.state==='결시없음'?' ✓':'');
+  $('undoNone').hidden=!(st2&&st2.state==='결시없음');
 }
 /* 같은 날의 첫 교시(이 학년 기준). 지금 교시가 첫 교시면 null */
 function renderBulk(){const el=$('bulkList');if(!el)return;const prev=new Set([...el.querySelectorAll('input:checked')].map(x=>x.value));
@@ -284,7 +286,8 @@ function renderMine(){if(!CD){$('mine').innerHTML='';return;}
     const es=CD.entries.filter(e=>e.date===s.date&&e.period===s.period);
     const txt=!st?'<span class="st-todo">미입력</span>':st.state==='결시없음'?'<span class="st-none">결시자 없음</span>':es.map(e=>`${e.num}번 ${esc(e.name)} ${tag(e.reason)}`).join('<br>');
     return `<tr><td>${esc(s.date.replace(/^\d{4}\.\s*/,''))}</td><td>${esc(s.period)}</td><td>${esc(s.subjects[g()])}</td><td>${txt}</td><td><button class="link" data-i="${i}">수정</button></td></tr>`}).join('');}
-$('mine').onclick=e=>{const b=e.target.closest('button');if(!b)return;slotIdx=+b.dataset.i;loadDraft();hint('');renderT();$('viewT').scrollIntoView({behavior:'smooth'});};
+$('mine').onclick=e=>{const b=e.target.closest('button');if(!b)return;slotIdx=+b.dataset.i;loadDraft();const st=stOf(cur());
+  hint(st&&st.state==='결시없음'?'결시자 없음으로 제출된 교시예요. 잘못 제출했다면 [결시자 없음 취소]를 누르면 미입력으로 돌아가요.':'');renderT();$('viewT').scrollIntoView({behavior:'smooth'});};
 $('list').onchange=async e=>{const sel=e.target.closest('.rsel');if(!sel)return;const i=+sel.dataset.i;
   const next=draft.map((x,j)=>j===i?{...x,reason:sel.value}:x);await save(next,`${draft[i].num}번을 ${sel.value}(으)로 바꿨어요.`);};
 $('sameBtn').onclick=async()=>{const s=cur(),p1=s&&firstOf(s);if(!p1)return;const st1=stOf(p1);
@@ -336,6 +339,8 @@ function save(list,msg,clear){const s=cur();if(!s)return false;
 $('noneBtn').onclick=()=>{const s=cur();if(!s)return;
   if(draft.length&&!$('noneBtn').dataset.sure){$('noneBtn').dataset.sure='1';return hint(`명단에 ${draft.length}명이 있어요. 모두 지우고 결시자 없음으로 제출하려면 한 번 더 누르세요.`,true);}
   delete $('noneBtn').dataset.sure;save([],`${s.date} ${s.period} 결시자 없음으로 제출했어요.`);};
+$('undoNone').onclick=()=>{const s=cur();if(!s)return;const st=stOf(s);if(!st||st.state!=='결시없음')return;
+  save([],`${s.date} ${s.period} 결시자 없음을 취소했어요. 미입력 상태예요.`,true);};
 window.addEventListener('beforeunload',e=>{if(dirty||inflight){e.preventDefault();e.returnValue='';}});
 
 /* ── 시험본부 ── */

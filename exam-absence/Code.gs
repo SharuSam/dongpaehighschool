@@ -329,7 +329,7 @@ function saveSlot(p) {
     putCache_(ss.getId(), 'entries', en.rows.filter(r => r[0]), ROWS_TTL);
     putCache_(ss.getId(), 'status', st.rows.filter(r => r[0]), ROWS_TTL);
     appendLog_(ss, who, p.date + ' ' + p.period, grade + '학년 ' + cls + '반',
-      fmt(en.removed), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : '결시없음');
+      fmt(en.removed), list.length ? list.map(x => x.num + '번 ' + x.reason).join(', ') : (p.clear ? '미입력으로 되돌림' : '결시없음'));
   } finally {
     lock.releaseLock();
   }
