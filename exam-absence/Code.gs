@@ -29,6 +29,7 @@ const SHEET = {
   status: '제출 현황',
   log: '앱 기록',
   teachers: '담임 등록',
+  subjects: '교과 등록',
 };
 
 const REASONS = ['인정결', '병결', '미인정결', '기타'];
@@ -72,7 +73,7 @@ const TEACHER_TTL = 21600;
 /** 초기 설정·명부·일정표 캐시 비우기(시험 전환·시트 점검 때). */
 function clearCache_(id) {
   if (!id) return;
-  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule', 'teachers', 'entries', 'status', 'elect'].map(n => 'v1:' + id + ':' + n));
+  CacheService.getScriptCache().removeAll(['settings', 'roster', 'schedule', 'teachers', 'subjects', 'entries', 'status', 'elect'].map(n => 'v1:' + id + ':' + n));
   Object.keys(MEMO_).forEach(k => { if (k.indexOf('c:') === 0) delete MEMO_[k]; });
 }
 
@@ -81,6 +82,7 @@ const HEADERS = {
   status: ['시험일자', '교시', '학년', '반', '상태', '결시 인원', '제출자', '제출 시각'],
   log: ['기록 일시', '계정', '일자·교시', '학급', '이전 값', '새 값'],
   teachers: ['학년', '반', '교사명', '비밀번호 해시', '솔트', '등록 계정', '등록 시각'],
+  subjects: ['학년', '과목', '교사명', '등록 계정', '등록 시각', '지도 반'],
 };
 
 /** 초기 설정 시트에 들어갈 앱 설정 항목. 없으면 시트 아래쪽에 이 기본값으로 추가됩니다. */
@@ -133,6 +135,8 @@ function getBootstrap(pref) {
     registered: readTeachers_(ss).map(t => t.grade + '-' + t.cls),
     admins: isAdmin ? adminsOf_(ss, settings) : [],
     me: myClass_(ss),
+    mySubjects: mySubjects_(ss),
+    subjectTeachers: isAdmin ? readSubjects_(ss) : [],
     classData: bootClass_(ss, settings, isAdmin, pref),
     teachers: isAdmin ? readTeachers_(ss).map(t => ({ grade: t.grade, cls: t.cls, name: t.name, by: t.by, at: t.at })) : [],
   };
@@ -253,6 +257,136 @@ function readTeachersRaw_(ss) {
   return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && r[1] && r[5]).map(r => ({
     grade: Number(r[0]), cls: Number(r[1]), name: r[2], by: String(r[5]).trim().toLowerCase(), at: r[6],
   }));
+}
+
+/* ───────────── 교과교사 ───────────── */
+
+/** 일정표에서 학년별 시험 과목 이름(‘A/B’는 나눠서). */
+function examSubjects_(ss) {
+  const out = {};
+  readSchedule_(ss, getSettings_(ss).grades).forEach(s => Object.keys(s.subjects).forEach(g => {
+    String(s.subjects[g]).split(/[\/,]/).map(x => x.trim()).filter(Boolean).forEach(x => {
+      out[g] = out[g] || [];
+      if (out[g].indexOf(x) < 0) out[g].push(x);
+    });
+  }));
+  return out;
+}
+
+function readSubjects_(ss) {
+  return cached_(ss, 'subjects', () => {
+    const sh = ss.getSheetByName(SHEET.subjects);
+    if (!sh) return [];
+    return sh.getDataRange().getDisplayValues().slice(1).filter(r => r[0] && r[1] && r[3]).map(r => ({
+      grade: Number(r[0]), subject: r[1], name: r[2], by: String(r[3]).trim().toLowerCase(), at: r[4],
+      classes: String(r[5] || '').split(/[^0-9]+/).filter(Boolean).map(Number),
+    }));
+  }, TEACHER_TTL);
+}
+
+/** 지금 계정이 등록한 교과 [{grade, subject, name, classes}] (classes 가 비면 전체 반) */
+function mySubjects_(ss) {
+  const email = currentEmail_();
+  return readSubjects_(ss).filter(x => x.by === email).map(x => ({ grade: x.grade, subject: x.subject, name: x.name, classes: x.classes }));
+}
+
+/**
+ * 교과교사 등록·수정(여러 과목·여러 반). 이 계정의 교과 등록을 items 로 통째로 바꿉니다.
+ * p.edit=true 이면 빈 목록도 허용(모든 과목 등록 해제).
+ * @param {{name:string, items:{grade:number, subject:string, classes:number[]}[]}} p
+ */
+function registerSubjects(p) {
+  const ss = examSheet_();
+  const email = currentEmail_();
+  const settings = getSettings_(ss);
+  if (!email || !(isPrivileged_(ss, email, settings) || inAllowedDomain_(email, settings))) throw new Error('학교 계정으로 접속해 주세요.');
+  const name = String(p.name || '').trim().slice(0, 20);
+  if (!name) throw new Error('교사명을 입력해 주세요.');
+  const valid = examSubjects_(ss);
+  const cl = classesByGrade_(ss, settings.grades);
+  const items = (p.items || []).map(x => ({ grade: Number(x.grade), subject: String(x.subject || '').trim(),
+    classes: (x.classes || []).map(Number).filter(c => (cl[Number(x.grade)] || []).indexOf(c) >= 0).sort((a, b) => a - b) }))
+    .filter(x => (valid[x.grade] || []).indexOf(x.subject) >= 0);
+  if (!items.length && !p.edit) throw new Error('담당 과목을 하나 이상 골라 주세요.');
+  const noCls = items.find(x => !x.classes.length);
+  if (noCls) throw new Error(noCls.grade + '학년 지도 반을 하나 이상 골라 주세요.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const at = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    const rows = items.map(x => [x.grade, x.subject, name, email, at, x.classes.join(',')]);
+    const sh = ensureSheet_(ss, SHEET.subjects, HEADERS.subjects);
+    if (sh.getLastColumn() < HEADERS.subjects.length) sh.getRange(1, 1, 1, HEADERS.subjects.length).setValues([HEADERS.subjects]);
+    replaceRows_(sh, r => String(r[3]).trim().toLowerCase() === email, rows);
+    appendLog_(ss, email, p.edit ? '교과교사 등록 수정' : '교과교사 등록', name, '', rows.map(r => r[0] + '학년 ' + r[1] + '(' + r[5] + '반)').join(', ') || '모두 해제');
+    dropCache_(ss.getId(), ['subjects']);
+  } finally {
+    lock.releaseLock();
+  }
+  return mySubjects_(ss);
+}
+
+/** 교과 등록 해제: 본인 것은 누구나, 다른 사람 것(email 지정)은 관리자만. */
+function removeSubject(grade, subject, email) {
+  const ss = examSheet_();
+  const me = currentEmail_();
+  const who = String(email || me).trim().toLowerCase();
+  if (who !== me) assertAdmin_(ss);
+  grade = Number(grade); subject = String(subject);
+  const sh = ss.getSheetByName(SHEET.subjects);
+  if (sh) replaceRows_(sh, r => Number(r[0]) === grade && r[1] === subject && String(r[3]).trim().toLowerCase() === who, []);
+  dropCache_(ss.getId(), ['subjects']);
+  appendLog_(ss, me, '교과교사 등록 해제', who, grade + '학년 ' + subject, '');
+  return { mine: mySubjects_(ss), all: isPrivileged_(ss, me, getSettings_(ss)) ? readSubjects_(ss) : [] };
+}
+
+/**
+ * 교과교사 화면: 한 과목의 시험 일자, 반별 수강 학생, 반별 결시 현황.
+ * 선택과목 파일에 그 과목이 있으면 수강 학생만, 없으면(공통과목) 반 전체를 응시 대상으로 봅니다.
+ */
+function getSubjectView(grade, subject) {
+  grade = Number(grade); subject = String(subject || '').trim();
+  const ss = examSheet_();
+  const email = currentEmail_();
+  const settings = getSettings_(ss);
+  const admin = isPrivileged_(ss, email, settings);
+  const reg = readSubjects_(ss).find(x => x.by === email && x.grade === grade && x.subject === subject);
+  if (!admin && !reg) throw new Error('등록한 과목만 볼 수 있어요. 먼저 교과교사로 이 과목을 등록해 주세요.');
+  const only = reg && reg.classes.length ? reg.classes : null; // 지도 반만
+  const n = normSubj_(subject);
+  const slots = readSchedule_(ss, settings.grades).filter(s => s.subjects[grade] &&
+    String(s.subjects[grade]).split(/[\/,]/).some(x => normSubj_(x) === n));
+  let idx = null, file = '', students = {};
+  if (ELECT_ON) {
+    try {
+      const t = electives_(ss).grades[grade];
+      if (t && t.subjects && t.subjects.length) { const m = matchSubjects_(subject, t.subjects); if (m) { idx = m[0]; file = t.file; } }
+      if (t && t.students) students = t.students;
+    } catch (e) { idx = null; }
+  }
+  const roster = readRoster_(ss).filter(r => r.grade === grade);
+  const entries = readEntriesFast_(ss).filter(e => e.grade === grade);
+  const status = readStatusFast_(ss).filter(s => s.grade === grade);
+  const classes = (classesByGrade_(ss, settings.grades)[grade] || []).filter(c => !only || only.indexOf(c) >= 0).map(cls => {
+    const all = roster.filter(r => r.cls === cls);
+    const takers = idx == null ? all : all.filter(r => { const v = students[cls + '-' + r.num]; return v && (v.split('|')[1] || '')[idx] === '1'; });
+    const nums = takers.map(r => r.num);
+    return {
+      cls: cls, total: all.length,
+      takers: takers.map(r => ({ num: r.num, name: r.name })),
+      slots: slots.map(s => {
+        const st = status.find(x => x.cls === cls && x.date === s.date && x.period === s.period);
+        const abs = entries.filter(e => e.cls === cls && e.date === s.date && e.period === s.period && nums.indexOf(e.num) >= 0)
+          .map(e => ({ num: e.num, name: e.name, reason: e.reason, note: e.note }));
+        return { state: st ? st.state : '', absents: abs };
+      }),
+    };
+  });
+  return {
+    grade: grade, subject: subject, elective: idx != null, file: file, only: only,
+    slots: slots.map(s => ({ date: s.date, period: s.period, full: s.subjects[grade] })),
+    classes: classes,
+  };
 }
 
 /** 첫 화면에서 바로 보여 줄 학급 자료(담임은 자기 반, 관리자는 마지막으로 본 반). 왕복 한 번을 줄임. */
