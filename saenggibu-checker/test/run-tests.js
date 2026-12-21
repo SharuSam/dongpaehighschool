@@ -178,4 +178,13 @@ async function pdfTests() {
   });
 }
 
+// 판(동패고판·전국판) 설치 파일 이름이 서로 섞이지 않는지
+{
+  const D = require('../editions/dongpae.js'), N = require('../editions/national.js');
+  const names = ['saenggibu-checker-setup-1.3.0.exe', 'saenggibu-checker-portable-1.3.0.exe', 'saenggibu-checker-national-setup-1.3.0.exe', 'saenggibu-checker-national-portable-1.3.0.exe'];
+  t('동패고판은 자기 설치 파일만 고름', () => { const m = names.filter(n => new RegExp(D.setupAsset).test(n)); assert(m.length === 1 && m[0] === names[0], m.join(',')); });
+  t('전국판은 자기 설치 파일만 고름', () => { const m = names.filter(n => new RegExp(N.setupAsset).test(n)); assert(m.length === 1 && m[0] === names[2], m.join(',')); });
+  t('전국판에는 동패고 이름이 없음', () => { const txt = JSON.stringify(N) + require('fs').readFileSync(require('path').join(__dirname, '..', 'editions', 'national.js'), 'utf8').replace(/^\/\/.*$/gm, ''); assert(!/동패|dongpae(?!highschool)/i.test(txt), '동패 포함'); });
+}
+
 pdfTests().catch(e => { console.error(e); process.exitCode = 1; }).then(() => console.log('\n' + pass + '개 통과' + (process.exitCode ? ', 실패 있음' : '')));

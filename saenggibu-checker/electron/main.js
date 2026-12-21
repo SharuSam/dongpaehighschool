@@ -23,7 +23,9 @@ let watcher = null;
 // ---------- 새 버전 확인 ----------
 const REPO = 'SharuSam/dongpaehighschool';
 const TAG_PREFIX = 'saenggibu-checker-v';
-const SITE = 'https://sharusam.github.io/dongpaehighschool/saenggibu-checker/';
+const EDITION = require('../app/edition.js');
+const SITE = EDITION.site;
+const SETUP_RE = new RegExp(EDITION.setupAsset);
 function cmpVer(a, b) {
   const x = String(a).split('.').map(n => parseInt(n, 10) || 0), y = String(b).split('.').map(n => parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
@@ -42,7 +44,7 @@ function checkUpdate() {
           list.forEach(r => {
             const v = r.tag_name.slice(TAG_PREFIX.length);
             if (best && cmpVer(v, best.version) <= 0) return;
-            const a = (r.assets || []).find(x => /-setup-[\d.]+\.exe$/i.test(x.name || ''));
+            const a = (r.assets || []).find(x => SETUP_RE.test(x.name || ''));
             best = { version: v, notes: String(r.body || '').slice(0, 2000), date: r.published_at, url: r.html_url,
               setup: a ? { name: a.name, url: a.browser_download_url, size: a.size, digest: a.digest || '' } : null };
           });

@@ -24,12 +24,28 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
+      # 1) 동패고등학교판
+      - run: node scripts/edition.js dongpae
       - run: npx electron-builder --win nsis portable --x64 --publish never
+      # 2) 전국 고등학교판 (학교 이름·로고 없음, 따로 설치되도록 앱 ID·이름이 다름)
+      - name: 전국판 만들기
+        shell: bash
+        run: |
+          node scripts/edition.js national
+          rm -f app/school-logo.png
+          npx electron-builder --win nsis portable --x64 --publish never \
+            -c.appId=kr.saenggibu-checker.national \
+            -c.productName=SaenggibuCheckerNational \
+            -c.directories.output=dist-national \
+            "-c.nsis.shortcutName=생기부 점검 도우미 (전국)" \
+            '-c.nsis.artifactName=saenggibu-checker-national-setup-${version}.${ext}' \
+            '-c.portable.artifactName=saenggibu-checker-national-portable-${version}.${ext}'
       - uses: actions/upload-artifact@v4
         with:
           name: saenggibu-checker-windows
           path: |
             saenggibu-checker/dist/*.exe
+            saenggibu-checker/dist-national/*.exe
       - name: 릴리스에 설치 파일 올리기 (태그로 실행했을 때만)
         if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'saenggibu-checker-v')
         uses: softprops/action-gh-release@v2
@@ -38,3 +54,4 @@ jobs:
           body_path: saenggibu-checker/RELEASE_NOTES.md
           files: |
             saenggibu-checker/dist/*.exe
+            saenggibu-checker/dist-national/*.exe

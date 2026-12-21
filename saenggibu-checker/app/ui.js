@@ -597,6 +597,8 @@
 
   // ---------- 시작 ----------
   function init() {
+    var ED = window.SGB_EDITION;
+    if (ED && ED.apply) { ED.apply(document); document.title = ED.appName; }
     $('#ruleVersion').textContent = R.VERSION;
     loadSettings();
     renderAreas();

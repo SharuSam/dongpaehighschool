@@ -14,8 +14,8 @@
 <header class="top">
   <div class="wrap hw">
     <div class="brand">
-      <img class="logo" src="school-logo.png" alt="동패고등학교 DONGPAE HIGH SCHOOL">
-      <div class="bt"><b>동패고등학교</b><span>2026학년도 생기부 점검 도우미</span></div>
+      <img class="logo" src="school-logo.png" data-ed-logo="" alt="동패고등학교 DONGPAE HIGH SCHOOL">
+      <div class="bt"><b data-ed="title">동패고등학교</b><span data-ed="subtitle">2026학년도 생기부 점검 도우미</span></div>
     </div>
     <button class="round" id="btnTheme" type="button" aria-label="화면 밝기 전환" title="화면 밝기 전환">🌓</button>
   </div>
@@ -88,7 +88,7 @@
       <summary>학교 설정 (학교명·축제명 금지어, 예외 단어)</summary>
       <div class="set-grid">
         <label>학교 지정 금지어 <small>학교명, 학교 별칭, 축제명 등. 쉼표로 구분</small>
-          <textarea id="setBanned" rows="2" placeholder="예: 동패고, 동패고등학교, 동패제"></textarea></label>
+          <textarea id="setBanned" rows="2" data-ed-ph placeholder="예: 동패고, 동패고등학교, 동패제"></textarea></label>
         <label>예외 단어 <small>지적하지 않을 표현. 쉼표로 구분</small>
           <textarea id="setAllow" rows="2" placeholder="예: 파주교육지원청, 경기도교육청"></textarea></label>
         <label class="row">같은 문장 반복 기준
@@ -150,9 +150,9 @@
 
 <footer class="site-foot">
   <div class="wrap">
-    <p><b>동패고등학교</b> 생기부 점검 도우미 (교직원용)</p>
+    <p><b data-ed="footName">동패고등학교</b> <span data-ed="footDesc">생기부 점검 도우미 (교직원용)</span></p>
     <p>점검 기준: <span id="ruleVersion"></span><span id="verLine" hidden> · 프로그램 <span id="appVer"></span></span></p>
-    <p class="maker">만든 사람 <b>동패고등학교 교사 주홍열</b></p>
+    <p class="maker">만든 사람 <b data-ed="maker">동패고등학교 교사 주홍열</b></p>
     <p class="devnote">개발 방법: 교사가 기획하고 AI 코딩 도우미(Claude)와 함께 JavaScript로 만들었습니다. 2026학년도 기재요령·기재 길라잡이 점검표를 규칙으로 옮긴 <b>규칙 기반 점검</b>이라 AI나 인터넷에 학생 자료를 보내지 않습니다. 화면은 Electron(설치 프로그램)과 웹 브라우저(웹 버전)에서 같은 코드로 돌아가고, 엑셀은 SheetJS, PDF는 pdf.js로 읽습니다. 소스는 깃허브에 공개되어 있고, 새 버전은 깃허브에서 자동으로 빌드·배포됩니다.</p>
     <button type="button" class="pill-o" id="btnSite" hidden>설치·사용 안내 페이지</button>
   </div>
@@ -161,6 +161,7 @@
 <div id="srcModal" class="modal" hidden><div class="modal-box"><div class="modal-h"><b id="srcTitle">원본 보기</b><button type="button" class="btn text" id="srcClose">닫기 ✕</button></div><p class="muted" id="srcSub"></p><div id="srcBody" class="src-body"></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="edition.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf.worker.min.js"></script>

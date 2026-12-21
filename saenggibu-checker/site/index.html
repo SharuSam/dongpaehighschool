@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>생기부 점검 도우미 · 설치와 사용 안내</title>
 <meta name="description" content="나이스에서 받은 학교생활기록부 엑셀·PDF를 2026학년도 기재요령(고등학교) 기준으로 PC 안에서 점검하는 프로그램">
-<link rel="icon" href="icon.png">
+<link rel="icon" href="app/icon.png">
 <style>
 :root{
   --primary:#075A62;--on-primary:#fff;--primary-c:#D7ECEC;--on-primary-c:#00363B;
@@ -28,6 +28,7 @@ header.top{background:var(--lowest);border-bottom:1px solid var(--outline-v);pos
 .hw{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:7px 20px}
 .brand{display:flex;gap:12px;align-items:center}
 .brand .logo{height:32px;width:auto;display:block}
+.brand .logo.square{height:36px;border-radius:8px}
 @media (prefers-color-scheme:dark){.brand .logo{background:#fff;border-radius:6px;padding:2px}}
 .brand h1{margin:0;font-size:16px;line-height:1.25}
 .brand p{margin:0;font-size:12px;color:var(--primary);line-height:1.25}
@@ -101,10 +102,10 @@ footer a{color:#FFD2A3}
 <header class="top">
   <div class="hw wrap">
     <div class="brand">
-      <img class="logo" src="school-logo.png" alt="동패고등학교 DONGPAE HIGH SCHOOL">
+      <img class="logo" src="app/school-logo.png" data-ed-logo="app/" alt="동패고등학교 DONGPAE HIGH SCHOOL">
       <div>
-        <h1>동패고등학교</h1>
-        <p>2026학년도 생기부 점검 도우미</p>
+        <h1 data-ed="title">동패고등학교</h1>
+        <p data-ed="subtitle">2026학년도 생기부 점검 도우미</p>
       </div>
     </div>
     <a class="round" href="#download" title="내려받기" aria-label="내려받기">⬇</a>
@@ -144,7 +145,7 @@ footer a{color:#FFD2A3}
     <h3>설치 방법 (처음 한 번)</h3>
     <div class="steps">
       <div class="step"><h4><span class="num">1</span>[설치하기] 누르기</h4>위의 <b>설치하기</b>를 누르면 설치 파일을 내려받습니다. 브라우저가 경고를 보이면 아래 <a href="#fix">보호 메시지 해결</a>의 ①을 따라 주세요.</div>
-      <div class="step"><h4><span class="num">2</span>받은 파일 한 번 누르기</h4>브라우저 오른쪽 위 내려받기 목록(또는 <code>다운로드</code> 폴더)에서 <code>saenggibu-checker-setup-버전.exe</code>를 누릅니다. 파란 "Windows의 PC 보호" 창이 뜨면 <b>[추가 정보] → [실행]</b>을 누릅니다.</div>
+      <div class="step"><h4><span class="num">2</span>받은 파일 한 번 누르기</h4>브라우저 오른쪽 위 내려받기 목록(또는 <code>다운로드</code> 폴더)에서 <code><span class="setupName">saenggibu-checker-setup</span>-버전.exe</code>를 누릅니다. 파란 "Windows의 PC 보호" 창이 뜨면 <b>[추가 정보] → [실행]</b>을 누릅니다.</div>
       <div class="step"><h4><span class="num">3</span>끝 (저절로 설치)</h4>더 묻지 않고 설치가 끝까지 진행되고, 시작 메뉴·바탕화면에 바로가기가 생기며 프로그램이 저절로 열립니다. 관리자 권한은 필요 없습니다.</div>
     </div>
     <p class="notice"><b>그다음부터는 더 쉬워요.</b> 새 버전이 나오면 프로그램 위쪽에 알림이 뜨고, <b>[지금 업데이트]</b> 한 번만 누르면 내려받기부터 설치, 다시 열기까지 저절로 됩니다. 이때는 보호 메시지도 뜨지 않습니다.</p>
@@ -158,7 +159,7 @@ footer a{color:#FFD2A3}
       <div class="step">
         <h4><span class="num">1</span>내려받을 때 (Edge·Chrome)</h4>
         <div class="mock br" aria-hidden="true">
-          <div class="file">📄 saenggibu-checker-setup.exe</div>
+          <div class="file">📄 <span class="setupName">saenggibu-checker-setup</span>.exe</div>
           <div class="warn">일반적으로 다운로드되지 않는 파일입니다.</div>
           <div class="menu"><div>삭제</div><div class="hl" data-n="①">유지</div></div>
         </div>
@@ -178,10 +179,10 @@ footer a{color:#FFD2A3}
         <h4><span class="num">3</span>게시자 확인 후 [실행]</h4>
         <div class="mock ss" aria-hidden="true">
           <div class="t">Windows의 PC 보호</div>
-          <div>앱: saenggibu-checker-setup.exe<br>게시자: 알 수 없는 게시자</div>
+          <div>앱: <span class="setupName">saenggibu-checker-setup</span>.exe<br>게시자: 알 수 없는 게시자</div>
           <div class="row"><span class="b hl" data-n="③">실행</span><span class="b dim">실행 안 함</span></div>
         </div>
-        <div>앱 이름이 <code>saenggibu-checker-setup…</code>인지 확인하고 <b>[실행]</b>을 누르면 설치가 끝까지 저절로 진행됩니다.</div>
+        <div>앱 이름이 <code><span class="setupName">saenggibu-checker-setup</span>…</code>인지 확인하고 <b>[실행]</b>을 누르면 설치가 끝까지 저절로 진행됩니다.</div>
       </div>
     </div>
     <div class="faq" style="margin-top:14px">
@@ -231,17 +232,23 @@ footer a{color:#FFD2A3}
 
 <footer class="foot">
   <div class="wrap">
-    <p><b>동패고등학교</b> 생기부 점검 도우미 (교직원용)</p>
+    <p><b data-ed="footName">동패고등학교</b> <span data-ed="footDesc">생기부 점검 도우미 (교직원용)</span></p>
     <p>2026학년도 학교생활기록부 기재요령(고등학교) 기준 · 소스: <a href="https://github.com/SharuSam/dongpaehighschool">github.com/SharuSam/dongpaehighschool</a></p>
-    <p style="margin-top:6px">만든 사람 <b>동패고등학교 교사 주홍열</b></p>
+    <p style="margin-top:6px">만든 사람 <b data-ed="maker">동패고등학교 교사 주홍열</b></p>
     <p style="margin-top:4px;color:#C9CFCF;font-size:12.5px;max-width:880px">개발 방법: 교사가 기획하고 AI 코딩 도우미(Claude)와 함께 JavaScript로 만들었습니다. 2026학년도 기재요령·기재 길라잡이 점검표를 규칙으로 옮긴 <b>규칙 기반 점검</b>이라 AI나 인터넷에 학생 자료를 보내지 않습니다. 화면은 Electron(설치 프로그램)과 웹 브라우저(웹 버전)에서 같은 코드로 돌아가고, 엑셀은 SheetJS, PDF는 pdf.js로 읽습니다. 소스는 깃허브에 공개되어 있고, 새 버전은 깃허브에서 자동으로 빌드·배포됩니다.</p>
     <a class="pill-o" href="#download">내려받기</a>
   </div>
 </footer>
 
+<script src="app/edition.js"></script>
 <script>
 (function () {
   'use strict';
+  var E = window.SGB_EDITION || {};
+  if (E.apply) E.apply(document);
+  Array.prototype.forEach.call(document.querySelectorAll('.setupName'), function (x) { if (E.setupName) x.textContent = E.setupName; });
+  if (E.appName) document.title = E.appName + ' · 설치와 사용 안내';
+  var SETUP = new RegExp(E.setupAsset || 'setup'), PORT = new RegExp(E.portableAsset || 'portable');
   var REPO = 'SharuSam/dongpaehighschool', PREFIX = 'saenggibu-checker-v';
   function $(id) { return document.getElementById(id); }
   function cmp(a, b) {
@@ -263,7 +270,7 @@ footer a{color:#FFD2A3}
       $('latestVer').textContent = r.ver;
       $('latestDate').textContent = fmtDate(r.published_at) + ' 공개';
       (r.assets || []).forEach(function (a) {
-        var el = /setup/i.test(a.name) ? $('dlSetup') : /portable/i.test(a.name) ? $('dlPortable') : null;
+        var el = SETUP.test(a.name) ? $('dlSetup') : PORT.test(a.name) ? $('dlPortable') : null;
         if (!el) return;
         el.href = safeUrl(a.browser_download_url);
         el.querySelector('small').textContent = a.name + ' · ' + size(a.size);
