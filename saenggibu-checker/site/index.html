@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>생기부 점검 도우미 · 설치와 사용 안내</title>
+<meta name="description" content="나이스에서 받은 학교생활기록부 엑셀·PDF를 2026학년도 기재요령(고등학교) 기준으로 PC 안에서 점검하는 프로그램">
+<link rel="icon" href="icon.png">
+<style>
+:root{
+  --primary:#6750A4;--on-primary:#fff;--primary-c:#EADDFF;--on-primary-c:#21005D;
+  --secondary-c:#E8DEF8;--on-secondary-c:#1D192B;--tertiary-c:#FFD8E4;--on-tertiary-c:#31111D;
+  --error-c:#F9DEDC;--on-error-c:#410E0B;--ok-c:#D5F5C2;--on-ok-c:#042100;
+  --surface:#FEF7FF;--s1:#F7F2FA;--s2:#F3EDF7;--lowest:#fff;--on-surface:#1D1B20;--on-sv:#49454F;--outline-v:#CAC4D0;
+}
+@media (prefers-color-scheme:dark){:root{
+  --primary:#D0BCFF;--on-primary:#381E72;--primary-c:#4F378B;--on-primary-c:#EADDFF;
+  --secondary-c:#4A4458;--on-secondary-c:#E8DEF8;--tertiary-c:#633B48;--on-tertiary-c:#FFD8E4;
+  --error-c:#8C1D18;--on-error-c:#F9DEDC;--ok-c:#205107;--on-ok-c:#D5F5C2;
+  --surface:#141218;--s1:#1D1B20;--s2:#211F26;--lowest:#0F0D13;--on-surface:#E6E0E9;--on-sv:#CAC4D0;--outline-v:#49454F;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--surface);color:var(--on-surface);line-height:1.65}
+a{color:var(--primary)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header.top{background:var(--s2);border-bottom:1px solid var(--outline-v)}
+.hw{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 20px;flex-wrap:wrap}
+.brand{display:flex;gap:12px;align-items:center}
+.brand img{width:44px;height:44px}
+.brand h1{margin:0;font-size:22px}
+.brand p{margin:0;font-size:14px;color:var(--on-sv)}
+.pill{display:inline-block;font-size:13px;font-weight:800;padding:4px 12px;border-radius:999px;background:var(--primary-c);color:var(--on-primary-c)}
+.hero{padding:36px 0 12px}
+.hero h2{font-size:28px;margin:0 0 6px}
+.hero p{margin:0 0 18px;color:var(--on-sv)}
+.card{background:var(--lowest);border:1px solid var(--outline-v);border-radius:20px;padding:22px 24px;margin:18px 0}
+.card h3{margin:0 0 10px;font-size:20px}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.dl a.btn{display:block;text-decoration:none;border-radius:16px;padding:16px 18px;background:var(--primary);color:var(--on-primary);font-weight:800}
+.dl a.btn.alt{background:var(--secondary-c);color:var(--on-secondary-c)}
+.dl a.btn small{display:block;font-weight:500;opacity:.9;margin-top:2px}
+.ver{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.ver b{font-size:20px}
+.muted{color:var(--on-sv);font-size:14px}
+ol,ul{padding-left:22px;margin:6px 0}
+li{margin:4px 0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.step{background:var(--s1);border-radius:16px;padding:14px 16px}
+.step h4{margin:0 0 6px}
+.num{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;background:var(--primary);color:var(--on-primary);font-size:14px;font-weight:800;margin-right:6px}
+.notice{background:var(--tertiary-c);color:var(--on-tertiary-c);border-radius:14px;padding:12px 16px}
+.safe{background:var(--ok-c);color:var(--on-ok-c);border-radius:14px;padding:12px 16px}
+details.rel{border-top:1px solid var(--outline-v);padding:10px 0}
+details.rel summary{cursor:pointer;font-weight:700}
+details.rel pre{white-space:pre-wrap;font-family:inherit;margin:8px 0 0;font-size:14px}
+code,kbd{background:var(--s2);border-radius:6px;padding:1px 6px;font-size:.92em}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--outline-v);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--s2)}
+footer.foot{border-top:1px solid var(--outline-v);background:var(--s2);margin-top:30px}
+footer .wrap{padding:18px 20px;font-size:13px;color:var(--on-sv)}
+footer p{margin:4px 0}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="hw wrap">
+    <div class="brand">
+      <img src="icon.png" alt="">
+      <div>
+        <h1>생기부 점검 도우미</h1>
+        <p>나이스 엑셀·PDF를 <b>2026학년도 학교생활기록부 기재요령(고등학교)</b> 기준으로 점검합니다.</p>
+      </div>
+    </div>
+    <span class="pill">2026학년도 기준</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h2>내려받아 바로 쓰는 생기부 점검 프로그램</h2>
+    <p>학생 파일은 선생님 PC 안에서만 읽고, 인터넷으로 보내지 않습니다. 새 버전이 나오면 이 페이지와 프로그램 화면에 바로 안내됩니다.</p>
+  </section>
+
+  <section class="card" id="download">
+    <div class="ver"><span class="muted">최신 버전</span> <b id="latestVer">확인 중…</b> <span class="muted" id="latestDate"></span></div>
+    <div class="dl" id="dlBox">
+      <a class="btn" id="dlSetup" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치 파일 받기 (권장)<small>설치하면 시작 메뉴·바탕화면에 바로가기가 생깁니다.</small></a>
+      <a class="btn alt" id="dlPortable" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치 없이 실행하는 파일<small>관리자 권한이 없을 때, USB에 넣어 쓸 때</small></a>
+    </div>
+    <p class="muted" id="dlNote">Windows 10·11용입니다. 파일은 깃허브 릴리스에서 내려받습니다.</p>
+    <div id="relList"></div>
+  </section>
+
+  <section class="card" id="install">
+    <h3>설치 방법</h3>
+    <div class="steps">
+      <div class="step"><h4><span class="num">1</span>파일 받기</h4>위의 <b>설치 파일 받기</b>를 누릅니다. 브라우저가 "흔히 다운로드되지 않는 파일"이라고 하면 [⋯] → [유지]를 누릅니다.</div>
+      <div class="step"><h4><span class="num">2</span>실행하기</h4>받은 <code>saenggibu-checker-setup-버전.exe</code>를 두 번 누릅니다. "Windows의 PC 보호" 창이 뜨면 <b>[추가 정보] → [실행]</b>을 누릅니다. 학교에서 만든 프로그램이라 마이크로소프트 서명이 없어서 나오는 안내입니다.</div>
+      <div class="step"><h4><span class="num">3</span>설치 마치기</h4>설치 위치를 확인하고 [설치]를 누르면 끝납니다. 업데이트할 때는 새 설치 파일을 받아 그대로 실행하면 덮어씁니다(설정과 폴더는 그대로 남습니다).</div>
+    </div>
+    <p class="muted">설치 없이 실행하는 파일은 받은 exe를 바로 실행하면 됩니다. 새 버전은 새 파일로 바꿔 쓰면 됩니다.</p>
+  </section>
+
+  <section class="card" id="usage">
+    <h3>사용 방법</h3>
+    <div class="steps">
+      <div class="step"><h4><span class="num">1</span>나이스에서 파일 받기</h4>
+        <ul>
+          <li><b>교과 교사</b>: [성적] → [성적처리] → [과목별세부능력및특기사항] → 조회 → 엑셀 저장</li>
+          <li><b>담임 교사</b>: [학생부] → [학교생활기록부] → [학생부항목별조회] → 학년·반과 항목(세부능력 및 특기사항, 창의적 체험활동, 행동특성 및 종합의견 등) → 조회 → 엑셀 저장</li>
+          <li>PDF로 저장한 출력물도 읽을 수 있지만, 글자 수가 정확한 엑셀을 권장합니다.</li>
+        </ul></div>
+      <div class="step"><h4><span class="num">2</span>파일 넣기·고르기</h4>프로그램의 <b>[📂 폴더 열기]</b>로 열리는 <code>문서\생기부점검\나이스엑셀</code>에 파일을 넣거나, <b>[📄 파일 고르기]</b>로 다른 곳의 파일을 불러옵니다. 목록에서 점검할 파일에 체크합니다.</div>
+      <div class="step"><h4><span class="num">3</span>영역·학년·점검 항목 고르기</h4>점검할 영역과 기록 학년을 고르고, <b>점검 항목</b>(기재 길라잡이 현장점검 점검표 1~14, 79개)을 고릅니다. 묶음 단추: 전체 / 자동 점검 항목만 / 종합지원포털 필수 점검 6가지 / 자주 나타나는 오류 9가지.</div>
+      <div class="step"><h4><span class="num">4</span>분석하고 원본에서 확인</h4><b>[🔍 분석하기]</b>를 누르면 학생별·항목별로 결과가 나옵니다. 지적마다 원본 위치(엑셀 시트·칸, PDF 쪽)가 나오고, <b>[원본에서 보기]</b>를 누르면 원본에서 해당 부분이 색칠되어 보입니다.</div>
+      <div class="step"><h4><span class="num">5</span>직접 확인 목록</h4>엑셀만으로는 알 수 없는 항목(출결 사유, 수상 계획 대조, 정정대장 등)은 결과 위 <b>직접 확인 목록</b>에 나이스 메뉴와 함께 모입니다.</div>
+      <div class="step"><h4><span class="num">6</span>결과 남기기</h4><b>[📊 엑셀 보고서 저장]</b>(요약·점검결과·직접확인목록·점검항목 시트) 또는 <b>[🖨 인쇄 / PDF]</b>로 남깁니다. 점검이 끝나면 학생 파일과 보고서는 지워 주세요.</div>
+    </div>
+  </section>
+
+  <section class="card" id="checks">
+    <h3>점검하는 내용</h3>
+    <table>
+      <tr><th style="width:18%">구분</th><th>예</th></tr>
+      <tr><td>오류</td><td>공인어학시험, '대회' 표현, 교외상, 모의고사 성적, 논문·학회 발표, 지식재산권, 해외 활동, 장학금, 대학명, 자격증, K-MOOC, 방과후학교, 학폭 특별교육·심리치료, 외국학교명, 청소년단체(2026), 봉사 활동내용의 평가 문장, 독서 형식, 글자 수 초과, 전체 내용 동일</td></tr>
+      <tr><td>확인 필요</td><td>기관명·상호명·강사명, 부모 지위 암시, 학생이 쓴 글 인용(셀프 학생부), 생성형 AI 흔적, 자율탐구 실적, 다른 학생 이름, 영역 간 같은 문장, 희망분야 미입력, '특이사항 없음', 임원 재임기간, 자율동아리, 같은 책 중복</td></tr>
+      <tr><td>표기 권고</td><td>명사형 종결(~함), 마침표, 특수문자, 영문·한자, 나열식 기재, 여러 학생 공통 문장</td></tr>
+    </table>
+    <p class="muted">글자 수는 나이스와 같은 방식(한글 3바이트, 영문·숫자·띄어쓰기·엔터 1바이트)으로 세고, 지난 학년도 기록은 그해 기준(예: 2025 행특 500자)을 적용합니다.</p>
+  </section>
+
+  <section class="card" id="privacy">
+    <h3>개인정보와 업데이트</h3>
+    <p class="safe">학생 파일은 PC 안에서만 읽습니다. 프로그램 화면은 인터넷에 연결되지 않도록 막혀 있습니다.</p>
+    <p>인터넷은 프로그램을 켤 때 <b>새 버전이 있는지 깃허브의 공개 버전 정보를 읽는 데에만</b> 씁니다. 학생 자료나 PC 정보는 보내지 않으며, [학교 설정]에서 끌 수 있습니다. 새 버전이 있으면 프로그램 위쪽에 알림이 뜨고, [설치 페이지 열기]를 누르면 이 페이지로 옵니다.</p>
+    <p class="notice">자동 점검은 보조 도구입니다. '확인 필요'는 문맥을 보고 판단하고, 최종 판단은 기재요령 원문과 학교 학업성적관리규정을 따르세요.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>생기부 점검 도우미 · 2026학년도 학교생활기록부 기재요령(고등학교) 기준</p>
+    <p>소스와 내려받기: <a href="https://github.com/SharuSam/dongpaehighschool">github.com/SharuSam/dongpaehighschool</a></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var REPO = 'SharuSam/dongpaehighschool', PREFIX = 'saenggibu-checker-v';
+  function $(id) { return document.getElementById(id); }
+  function cmp(a, b) {
+    var x = a.split('.').map(Number), y = b.split('.').map(Number);
+    for (var i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+    return 0;
+  }
+  function fmtDate(s) { var d = new Date(s); return isNaN(d) ? '' : d.getFullYear() + '. ' + (d.getMonth() + 1) + '. ' + d.getDate() + '.'; }
+  function size(n) { return n > 1048576 ? Math.round(n / 1048576) + 'MB' : Math.round(n / 1024) + 'KB'; }
+  function safeUrl(u) { return /^https:\/\/(github\.com|objects\.githubusercontent\.com)\//.test(u) ? u : 'https://github.com/' + REPO + '/releases'; }
+  fetch('https://api.github.com/repos/' + REPO + '/releases?per_page=50', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (list) {
+      list = list.filter(function (r) { return !r.draft && !r.prerelease && String(r.tag_name).indexOf(PREFIX) === 0; })
+        .map(function (r) { r.ver = r.tag_name.slice(PREFIX.length); return r; })
+        .sort(function (a, b) { return cmp(b.ver, a.ver); });
+      if (!list.length) { $('latestVer').textContent = '준비 중'; $('dlNote').textContent = '아직 공개된 설치 파일이 없습니다. 곧 올라옵니다.'; return; }
+      var r = list[0];
+      $('latestVer').textContent = r.ver;
+      $('latestDate').textContent = fmtDate(r.published_at) + ' 공개';
+      (r.assets || []).forEach(function (a) {
+        var el = /setup/i.test(a.name) ? $('dlSetup') : /portable/i.test(a.name) ? $('dlPortable') : null;
+        if (!el) return;
+        el.href = safeUrl(a.browser_download_url);
+        el.querySelector('small').textContent = a.name + ' · ' + size(a.size);
+      });
+      var box = $('relList');
+      var h = document.createElement('h3'); h.textContent = '바뀐 내용'; h.style.marginTop = '18px'; box.appendChild(h);
+      list.slice(0, 10).forEach(function (x, i) {
+        var d = document.createElement('details'); d.className = 'rel'; if (!i) d.open = true;
+        var s = document.createElement('summary'); s.textContent = x.ver + (x.name && x.name !== x.tag_name ? ' · ' + x.name : '') + ' (' + fmtDate(x.published_at) + ')';
+        var p = document.createElement('pre'); p.textContent = x.body || '';
+        d.appendChild(s); d.appendChild(p); box.appendChild(d);
+      });
+    })
+    .catch(function () { $('latestVer').textContent = '확인하지 못함'; $('dlNote').textContent = '버전 정보를 불러오지 못했습니다. 단추를 누르면 깃허브 릴리스 목록으로 이동합니다.'; });
+})();
+</script>
+</body>
+</html>

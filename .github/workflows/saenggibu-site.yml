@@ -1,0 +1,33 @@
+name: 생기부 점검 도우미 안내 페이지
+
+# 설치·사용 안내 페이지(GitHub Pages). 버전 정보는 페이지가 깃허브 릴리스에서 바로 읽으므로
+# 새 릴리스가 나오면 페이지를 다시 올리지 않아도 바로 안내됩니다.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['saenggibu-checker/site/**']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: saenggibu-checker/site
+      - id: deployment
+        uses: actions/deploy-pages@v4

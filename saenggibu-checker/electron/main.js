@@ -1,8 +1,10 @@
 // 생기부 점검 도우미 — Windows 프로그램 껍데기 (Electron)
-// 인터넷을 쓰지 않으며, 지정 폴더의 엑셀 파일만 읽습니다.
+// 화면(학생 자료)은 인터넷을 쓰지 않으며, 지정 폴더의 엑셀·PDF 파일만 읽습니다.
+// 인터넷은 새 버전 확인(깃허브 릴리스 정보 읽기) 한 가지에만 쓰고, 학생 자료는 보내지 않습니다.
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('electron');
 const path = require('path');
+const https = require('https');
 const fs = require('fs');
 
 const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
@@ -14,6 +16,36 @@ app.commandLine.appendSwitch('disable-component-update');
 app.commandLine.appendSwitch('disable-background-networking');
 app.commandLine.appendSwitch('no-pings');
 let watcher = null;
+
+// ---------- 새 버전 확인 ----------
+const REPO = 'SharuSam/dongpaehighschool';
+const TAG_PREFIX = 'saenggibu-checker-v';
+const SITE = 'https://sharusam.github.io/dongpaehighschool/';
+function cmpVer(a, b) {
+  const x = String(a).split('.').map(n => parseInt(n, 10) || 0), y = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
+  return 0;
+}
+function checkUpdate() {
+  return new Promise((resolve) => {
+    // 학생 자료나 PC 정보는 보내지 않고, 공개된 릴리스 목록만 읽음
+    const req = https.get({ host: 'api.github.com', path: '/repos/' + REPO + '/releases?per_page=20', headers: { 'User-Agent': 'saenggibu-checker', Accept: 'application/vnd.github+json' }, timeout: 8000 }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; if (body.length > 2e6) req.destroy(); });
+      res.on('end', () => {
+        try {
+          const list = JSON.parse(body).filter(r => r && !r.draft && !r.prerelease && String(r.tag_name).startsWith(TAG_PREFIX));
+          let best = null;
+          list.forEach(r => { const v = r.tag_name.slice(TAG_PREFIX.length); if (!best || cmpVer(v, best.version) > 0) best = { version: v, notes: String(r.body || '').slice(0, 2000), date: r.published_at, url: r.html_url }; });
+          if (best && cmpVer(best.version, app.getVersion()) > 0) resolve(Object.assign(best, { current: app.getVersion(), site: SITE }));
+          else resolve({ none: true, current: app.getVersion(), latest: best ? best.version : '' });
+        } catch (e) { resolve({ error: true }); }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve({ error: true }));
+  });
+}
 
 function readConfig() {
   try { return JSON.parse(fs.readFileSync(CONFIG(), 'utf8')); } catch (e) { return {}; }
@@ -129,6 +161,14 @@ app.whenReady().then(() => {
     const p = path.join(__dirname, '..', 'app', 'vendor', 'cmaps', n + '.bcmap');
     try { return new Uint8Array(fs.readFileSync(p)); } catch (e) { return null; }
   });
+  ipcMain.handle('check-update', async () => {
+    const c = readConfig();
+    if (c.noUpdateCheck) return { off: true, current: app.getVersion() };
+    return checkUpdate();
+  });
+  ipcMain.handle('set-update-check', async (_e, on) => { const c = readConfig(); c.noUpdateCheck = !on; writeConfig(c); return true; });
+  ipcMain.handle('app-info', async () => ({ version: app.getVersion(), updateCheck: !readConfig().noUpdateCheck, site: SITE }));
+  ipcMain.handle('open-site', async () => { await shell.openExternal(SITE); return true; });
   ipcMain.handle('open-folder', async () => { await shell.openPath(currentFolder()); return true; });
   ipcMain.handle('choose-folder', async () => {
     const r = await dialog.showOpenDialog(win, { title: '점검 폴더 고르기', defaultPath: currentFolder(), properties: ['openDirectory', 'createDirectory'] });

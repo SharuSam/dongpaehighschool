@@ -264,3 +264,10 @@ mark.style{background:#C7E7FF;box-shadow:inset 0 -2px 0 var(--info)}
 .pdfpage{padding:8px;text-align:center}
 .pdfpage canvas{max-width:100%;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
 @media print{.modal{display:none!important}}
+
+/* 새 버전 알림 */
+.update-bar{background:var(--primary-c, #EADDFF);color:var(--on-primary-c, #21005D);border-bottom:1px solid var(--outline-v)}
+.update-bar .ub{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;flex-wrap:wrap}
+.update-bar .ub-act{display:flex;gap:6px;align-items:center}
+.up-notes{white-space:pre-wrap;font-family:inherit;font-size:13px;margin:0 auto 10px;max-height:240px;overflow:auto}
+@media print{.update-bar{display:none!important}}

@@ -33,5 +33,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          name: 생기부 점검 도우미 ${{ github.ref_name }}
+          body_path: saenggibu-checker/RELEASE_NOTES.md
           files: |
             saenggibu-checker/dist/*.exe

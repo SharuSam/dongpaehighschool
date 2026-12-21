@@ -15,11 +15,13 @@
       <p class="sub">나이스에서 받은 엑셀을 <b>2026학년도 학교생활기록부 기재요령(고등학교)</b> 기준으로 점검합니다.</p>
     </div>
     <div class="badges">
-      <span class="badge safe" title="인터넷을 쓰지 않습니다. 파일은 이 PC 안에서만 읽습니다.">🔒 학생 정보는 이 PC 밖으로 나가지 않아요</span>
+      <span class="badge safe" title="학생 파일은 이 PC 안에서만 읽습니다. 인터넷은 새 버전 확인에만 쓰며 설정에서 끌 수 있습니다.">🔒 학생 정보는 이 PC 밖으로 나가지 않아요</span>
       <button class="btn text" id="btnTheme" type="button" aria-label="화면 밝기 전환">🌓</button>
     </div>
   </div>
 </header>
+
+<div id="updateBar" class="update-bar" hidden><div class="wrap ub"><span>🎉 <b>새 버전 <span id="upVer"></span></b>이 나왔습니다. (지금 <span id="upCur"></span>)</span><span class="ub-act"><button class="btn tonal sm" id="btnUpSite" type="button">설치 페이지 열기</button><button class="btn text sm" id="btnUpNotes" type="button">바뀐 내용</button><button class="btn text sm" id="btnUpClose" type="button" aria-label="닫기">✕</button></span></div><pre id="upNotes" class="wrap up-notes" hidden></pre></div>
 
 <main class="wrap">
   <!-- 1단계: 폴더 -->
@@ -84,6 +86,7 @@
           <textarea id="setAllow" rows="2" placeholder="예: 파주교육지원청, 경기도교육청"></textarea></label>
         <label class="row">같은 문장 반복 기준
           <select id="setDupMin"><option value="3">3명 이상</option><option value="5" selected>5명 이상</option><option value="10">10명 이상</option><option value="0">점검 안 함</option></select></label>
+        <label class="row" id="updRow" hidden><input type="checkbox" id="setUpdate" checked> 프로그램을 켤 때 새 버전이 있는지 확인(깃허브의 공개 버전 정보만 읽고, 학생 자료는 보내지 않음)</label>
         <label class="row"><input type="checkbox" id="setStyle" checked> 표기 권고(종결 어미, 특수문자, 영문 등)도 보기</label>
       </div>
     </details>
@@ -134,6 +137,7 @@
 
   <footer class="foot">
     <p>점검 기준: <span id="ruleVersion"></span>. 자동 점검은 놓치거나 지나치게 잡을 수 있는 보조 도구입니다. '확인 필요'는 문맥을 보고 판단하고, 최종 판단은 기재요령 원문과 학교 학업성적관리규정을 따르세요.</p>
+    <p id="verLine" hidden>프로그램 <span id="appVer"></span> · <button type="button" class="btn text sm" id="btnSite">설치·사용 안내 페이지</button></p>
     <p>글자 수는 나이스와 같은 방식(한글 3바이트, 영문·숫자·띄어쓰기·엔터 1바이트)으로 셉니다.</p>
   </footer>
 </main>

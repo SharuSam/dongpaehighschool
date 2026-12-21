@@ -633,6 +633,26 @@
       document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark'); saveSettings();
     });
     if (!host) $('#guide').open = true;
+    // 새 버전 알림 (Electron에서만, 본체가 깃허브 릴리스 정보를 읽음)
+    if (host && host.appInfo) {
+      host.appInfo().then(function (info) {
+        $('#appVer').textContent = info.version; $('#verLine').hidden = false; $('#updRow').hidden = false;
+        $('#setUpdate').checked = info.updateCheck;
+      });
+      $('#btnSite').addEventListener('click', function () { host.openSite(); });
+      $('#setUpdate').addEventListener('change', function () { host.setUpdateCheck($('#setUpdate').checked); });
+      $('#btnUpSite').addEventListener('click', function () { host.openSite(); });
+      $('#btnUpNotes').addEventListener('click', function () { $('#upNotes').hidden = !$('#upNotes').hidden; });
+      $('#btnUpClose').addEventListener('click', function () { $('#updateBar').hidden = true; });
+      setTimeout(function () {
+        host.checkUpdate().then(function (u) {
+          if (!u || !u.version) return;
+          $('#upVer').textContent = u.version; $('#upCur').textContent = u.current;
+          $('#upNotes').textContent = u.notes || '';
+          $('#updateBar').hidden = false;
+        });
+      }, 1200);
+    }
   }
   document.addEventListener('DOMContentLoaded', init);
 })();
