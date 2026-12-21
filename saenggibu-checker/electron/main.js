@@ -20,7 +20,7 @@ let watcher = null;
 // ---------- 새 버전 확인 ----------
 const REPO = 'SharuSam/dongpaehighschool';
 const TAG_PREFIX = 'saenggibu-checker-v';
-const SITE = 'https://sharusam.github.io/dongpaehighschool/';
+const SITE = 'https://sharusam.github.io/dongpaehighschool/saenggibu-checker/';
 function cmpVer(a, b) {
   const x = String(a).split('.').map(n => parseInt(n, 10) || 0), y = String(b).split('.').map(n => parseInt(n, 10) || 0);
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
