@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.SGB_RULES, P = window.SGB_PARSER, A = window.SGB_ANALYZER, C = window.SGB_CHECKLIST, XLSX = window.XLSX;
-  var host = window.sgbHost || null; // Electron에서 제공 (폴더 고정, 파일 저장)
+  var host = window.sgbHost || null; // Electron에서 제공 (파일 저장, 업데이트)
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
 
@@ -23,6 +23,7 @@
     if (s.dupMin !== undefined) $('#setDupMin').value = String(s.dupMin);
     $('#setStyle').checked = s.style !== false;
     state.areaSel = s.areas || null;
+    state.role = ['subject', 'homeroom', 'all'].indexOf(s.role) >= 0 ? s.role : 'all';
     state.items = Array.isArray(s.items) ? s.items.filter(function (id) { return C.ITEMS.some(function (it) { return it.id === id; }); }) : C.presetIds('all');
     if (Array.isArray(s.knownItems)) C.ITEMS.forEach(function (it) { if (s.knownItems.indexOf(it.id) < 0 && state.items.indexOf(it.id) < 0) state.items.push(it.id); });
     if (s.theme) document.documentElement.setAttribute('data-theme', s.theme);
@@ -30,7 +31,7 @@
   function saveSettings() {
     var s = {
       banned: $('#setBanned').value, allow: $('#setAllow').value, dupMin: +$('#setDupMin').value,
-      style: $('#setStyle').checked, areas: selectedAreas(), items: state.items, knownItems: C.ITEMS.map(function (it) { return it.id; }), theme: document.documentElement.getAttribute('data-theme') || ''
+      style: $('#setStyle').checked, role: state.role, areas: selectedAreas(), items: state.items, knownItems: C.ITEMS.map(function (it) { return it.id; }), theme: document.documentElement.getAttribute('data-theme') || ''
     };
     try { localStorage.setItem(STORE, JSON.stringify(s)); } catch (e) { /* 저장 불가 환경 */ }
   }
@@ -52,7 +53,37 @@
     var opts = '<option value="">모든 영역</option>' + R.AREAS.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('');
     $('#fArea').innerHTML = opts;
   }
-  function selectedAreas() { return $$('#areaList input:checked').map(function (i) { return i.value; }); }
+  function selectedAreas() { return $$('#areaList label.ac:not([hidden]) input:checked').map(function (i) { return i.value; }); }
+
+  // ---------- 사용자 구분 (교과 담당 / 담임 / 전체) ----------
+  var ALL_AREA_IDS = R.AREAS.map(function (a) { return a.id; });
+  var ALL_SEC_IDS = C.SECTIONS.map(function (x) { return x.id; });
+  var ROLES = {
+    subject: { areas: ['seteuk', 'gaein'], secs: ['s1', 's2', 's3', 's11'] },
+    homeroom: { areas: ALL_AREA_IDS.filter(function (a) { return a !== 'seteuk' && a !== 'gaein'; }), secs: ALL_SEC_IDS.filter(function (x) { return x !== 's11'; }) },
+    all: { areas: ALL_AREA_IDS, secs: ALL_SEC_IDS }
+  };
+  function role() { return ROLES[state.role] || ROLES.all; }
+  function roleItemIds() {
+    var ids = []; C.SECTIONS.forEach(function (sec) { if (role().secs.indexOf(sec.id) >= 0) sec.items.forEach(function (it) { ids.push(it.id); }); });
+    return ids;
+  }
+  function applyRole(reset) {
+    var r = role();
+    $$('#roleSeg [data-role]').forEach(function (b) { var on = b.getAttribute('data-role') === state.role; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    $$('#areaList label.ac').forEach(function (l) {
+      var inp = l.querySelector('input'), show = r.areas.indexOf(inp.value) >= 0;
+      l.hidden = !show; if (!show) inp.checked = false; else if (reset) inp.checked = true;
+    });
+    $$('#areaList fieldset.ag').forEach(function (f) { f.hidden = !f.querySelector('label.ac:not([hidden])'); });
+    $$('#fArea option').forEach(function (o) { if (o.value) o.hidden = r.areas.indexOf(o.value) < 0; });
+    $$('#guide [data-for]').forEach(function (li) { li.hidden = state.role !== 'all' && li.getAttribute('data-for') !== state.role; });
+    var allowed = roleItemIds();
+    if (reset) state.items = allowed.slice();
+    else state.items = state.items.filter(function (id) { return allowed.indexOf(id) >= 0; });
+    $('#roleNote').textContent = state.role === 'subject' ? '교과 세특(과목별·개인별)과 공통 기재 원칙을 점검합니다' : state.role === 'homeroom' ? '인적·학적, 출결, 수상·자격, 창체, 독서, 행동특성 및 종합의견을 점검합니다' : '생기부 모든 영역을 점검합니다';
+    renderItems(); saveSettings(); updateAnalyzeBtn();
+  }
 
   // ---------- 파일 읽기 ----------
   function sheetKey(file, sheet) { return file + '::' + sheet; }
@@ -179,21 +210,10 @@
     var recs = allRecords(), sel = selectedAreas();
     var n = recs.filter(function (r) { return sel.indexOf(r.area) >= 0; }).length;
     $('#btnAnalyze').disabled = !n;
-    $('#analyzeHint').textContent = n ? '선택한 영역에서 기록 ' + n + '건을 점검합니다.' : (recs.length ? '읽은 파일에 선택한 영역의 기록이 없습니다. 영역 선택을 확인해 주세요.' : '파일을 넣고 영역을 고르면 누를 수 있어요.');
+    $('#analyzeHint').textContent = n ? '선택한 영역에서 기록 ' + n + '건을 점검합니다.' : (recs.length ? '읽은 파일에 선택한 영역의 기록이 없습니다. 영역 선택을 확인해 주세요.' : '파일을 불러오고 영역을 고르면 누를 수 있어요.');
   }
 
-  // ---------- 폴더 (Electron / 브라우저) ----------
-  function readFromHost() {
-    if (!host) return Promise.resolve();
-    return host.readFolder().then(function (res) {
-      $('#folderPath').textContent = res.folder || '폴더를 선택해 주세요';
-      state.files = res.files || [];
-      ingest(allFiles());
-      if (res.skipped && res.skipped.length) toast('열려 있거나 읽을 수 없는 파일 ' + res.skipped.length + '개는 건너뛰었습니다.');
-      return res;
-    }).catch(function (e) { toast('폴더를 읽지 못했습니다: ' + (e && e.message || e)); });
-  }
-
+  // ---------- 파일 불러오기 (설치 프로그램·웹 버전 같은 방식) ----------
   function readBrowserFiles(fileList) {
     var arr = Array.prototype.slice.call(fileList).filter(function (f) { return /\.(xlsx|xls|xlsm|csv|pdf)$/i.test(f.name) && !/^~\$/.test(f.name); });
     return Promise.all(arr.map(function (f) {
@@ -201,42 +221,19 @@
     })).then(function (list) {
       var add = list.filter(Boolean), names = add.map(function (f) { return f.name; });
       state.files = state.files.filter(function (f) { return names.indexOf(f.name) < 0; }).concat(add);
-      $('#folderPath').textContent = '고른 파일 ' + state.files.length + '개 (브라우저에서 실행 중)';
-      ingest(allFiles());
+      names.forEach(function (n) { state.fileOff[n] = false; });
+      $('#folderPath').textContent = '불러온 파일 ' + state.files.length + '개';
+      return ingest(allFiles()).then(function () { if (add.length) toast('파일 ' + add.length + '개를 읽었습니다.'); });
     });
   }
 
   function setupFolderUi() {
-    if (host) {
-      $('#btnOpenFolder').addEventListener('click', function () { host.openFolder(); });
-      $('#btnChangeFolder').addEventListener('click', function () { host.chooseFolder().then(function (ok) { if (ok) readFromHost(); }); });
-      $('#btnReload').addEventListener('click', function () { readFromHost().then(function () { toast('파일을 다시 읽었습니다.'); }); });
-      if (host.pickFiles) {
-        $('#btnPick').hidden = false;
-        $('#btnPick').addEventListener('click', function () {
-          host.pickFiles().then(function (list) {
-            if (!list || !list.length) return;
-            var names = list.map(function (f) { return f.name; });
-            state.picked = state.picked.filter(function (f) { return names.indexOf(f.name) < 0; }).concat(list);
-            names.forEach(function (n) { state.fileOff[n] = false; });
-            ingest(allFiles()).then(function () { toast('고른 파일 ' + list.length + '개를 읽었습니다.'); });
-          });
-        });
-      }
-      readFromHost();
-      if (host.onFolderChanged) host.onFolderChanged(function () { readFromHost(); });
-    } else {
-      $('#btnOpenFolder').hidden = true; $('#btnChangeFolder').hidden = true;
-      $('#btnReload').textContent = '목록 비우기';
-      $('#btnReload').addEventListener('click', function () { state.files = []; state.picked = []; ingest([]); $('#folderPath').textContent = '파일을 골라 주세요'; });
-      $('#pickWrap').hidden = false; $('#dropZone').hidden = false;
-      $('#folderPath').textContent = '파일을 골라 주세요 (브라우저에서 실행 중)';
-      $('#filePick').addEventListener('change', function (e) { readBrowserFiles(e.target.files); e.target.value = ''; });
-      var dz = $('#dropZone');
-      ['dragover', 'dragenter'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('on'); }); });
-      ['dragleave', 'drop'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('on'); }); });
-      document.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) readBrowserFiles(e.dataTransfer.files); });
-    }
+    $('#btnReload').addEventListener('click', function () { state.files = []; state.picked = []; ingest([]); $('#folderPath').textContent = '아직 불러온 파일이 없습니다.'; });
+    $('#filePick').addEventListener('change', function (e) { readBrowserFiles(e.target.files); e.target.value = ''; });
+    var dz = $('#dropZone');
+    ['dragover', 'dragenter'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('on'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('on'); }); });
+    document.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) readBrowserFiles(e.dataTransfer.files); });
   }
 
   // ---------- 점검 항목 ----------
@@ -250,6 +247,7 @@
     var open = {}; $$('#itemList details').forEach(function (d) { if (d.open) open[d.getAttribute('data-sec')] = true; });
     var html = '';
     C.SECTIONS.forEach(function (sec) {
+      if (role().secs.indexOf(sec.id) < 0) return;
       var n = sec.items.filter(function (it) { return state.items.indexOf(it.id) >= 0; }).length;
       html += '<details class="isec" data-sec="' + sec.id + '"' + (open[sec.id] ? ' open' : '') + '><summary><input type="checkbox" class="secAll" data-sec="' + sec.id + '"' + (n === sec.items.length ? ' checked' : '') + '> <b>' + esc(sec.no) + '. ' + esc(sec.title) + '</b> <span class="muted">' + n + '/' + sec.items.length + '</span></summary><ul>';
       sec.items.forEach(function (it) {
@@ -262,9 +260,9 @@
     $('#itemList').innerHTML = html;
     var cnt = { auto: 0, part: 0, manual: 0 };
     C.ITEMS.forEach(function (it) { if (state.items.indexOf(it.id) >= 0) cnt[it.mode]++; });
-    $('#itemCount').textContent = '선택 ' + state.items.length + '/' + C.ITEMS.length + '개 (자동 ' + cnt.auto + ', 일부 자동 ' + cnt.part + ', 직접 확인 ' + cnt.manual + ')';
+    $('#itemCount').textContent = '선택 ' + state.items.length + '/' + roleItemIds().length + '개 (자동 ' + cnt.auto + ', 일부 자동 ' + cnt.part + ', 직접 확인 ' + cnt.manual + ')';
     $$('#presetRow [data-preset]').forEach(function (b) {
-      b.addEventListener('click', function () { state.items = C.presetIds(b.getAttribute('data-preset')); saveSettings(); renderItems(); });
+      b.addEventListener('click', function () { var ok = roleItemIds(); state.items = C.presetIds(b.getAttribute('data-preset')).filter(function (id) { return ok.indexOf(id) >= 0; }); saveSettings(); renderItems(); });
     });
     $$('#itemList .itemChk').forEach(function (c) {
       c.addEventListener('change', function () {
@@ -603,13 +601,15 @@
     loadSettings();
     renderAreas();
     renderItems();
+    applyRole(false);
+    $$('#roleSeg [data-role]').forEach(function (b) { b.addEventListener('click', function () { state.role = b.getAttribute('data-role'); applyRole(true); }); });
     setupFolderUi();
     $('#areaList').addEventListener('change', function () { saveSettings(); updateAnalyzeBtn(); });
-    $('#btnAllAreas').addEventListener('click', function () { $$('#areaList input').forEach(function (i) { i.checked = true; }); saveSettings(); updateAnalyzeBtn(); });
-    $('#btnNoAreas').addEventListener('click', function () { $$('#areaList input').forEach(function (i) { i.checked = false; }); saveSettings(); updateAnalyzeBtn(); });
+    $('#btnAllAreas').addEventListener('click', function () { $$('#areaList label.ac:not([hidden]) input').forEach(function (i) { i.checked = true; }); saveSettings(); updateAnalyzeBtn(); });
+    $('#btnNoAreas').addEventListener('click', function () { $$('#areaList label.ac:not([hidden]) input').forEach(function (i) { i.checked = false; }); saveSettings(); updateAnalyzeBtn(); });
     $('#btnLoadedAreas').addEventListener('click', function () {
       var have = {}; allRecords().forEach(function (r) { have[r.area] = true; });
-      $$('#areaList input').forEach(function (i) { i.checked = !!have[i.value]; }); saveSettings(); updateAnalyzeBtn();
+      $$('#areaList label.ac:not([hidden]) input').forEach(function (i) { i.checked = !!have[i.value]; }); saveSettings(); updateAnalyzeBtn();
     });
     ['#setBanned', '#setAllow', '#setDupMin', '#setStyle'].forEach(function (s) { $(s).addEventListener('change', saveSettings); });
     $('#btnAnalyze').addEventListener('click', run);
@@ -633,10 +633,17 @@
       document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark'); saveSettings();
     });
     if (!host) $('#guide').open = true;
+    // 웹 버전(안내 페이지에서 바로 실행): 설치 안내로 가는 단추와 '앱으로 설치'용 저장
+    if (!host && /^https?:$/.test(location.protocol)) {
+      $('#webTag').hidden = false;
+      $('#btnSite').hidden = false; $('#btnSite').textContent = '설치·사용 안내 페이지';
+      $('#btnSite').addEventListener('click', function () { location.href = '../'; });
+      if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
     // 새 버전 알림 (Electron에서만, 본체가 깃허브 릴리스 정보를 읽음)
     if (host && host.appInfo) {
       host.appInfo().then(function (info) {
-        $('#appVer').textContent = info.version; $('#verLine').hidden = false; $('#updRow').hidden = false;
+        $('#appVer').textContent = info.version; $('#verLine').hidden = false; $('#btnSite').hidden = false; $('#updRow').hidden = false;
         $('#setUpdate').checked = info.updateCheck;
       });
       $('#btnSite').addEventListener('click', function () { host.openSite(); });
@@ -644,11 +651,24 @@
       $('#btnUpSite').addEventListener('click', function () { host.openSite(); });
       $('#btnUpNotes').addEventListener('click', function () { $('#upNotes').hidden = !$('#upNotes').hidden; });
       $('#btnUpClose').addEventListener('click', function () { $('#updateBar').hidden = true; });
+      if (host.installUpdate) {
+        host.onUpdateProgress(function (p) { $('#upProg').textContent = '내려받는 중 ' + Math.round(p * 100) + '%'; });
+        $('#btnUpInstall').addEventListener('click', function () {
+          var b = $('#btnUpInstall'); b.disabled = true; b.textContent = '준비 중…';
+          $('#upProg').hidden = false; $('#upProg').textContent = '내려받는 중 0%';
+          host.installUpdate().then(function (r) {
+            if (r && r.ok) { $('#upProg').textContent = '설치하는 중입니다. 잠시 뒤 새 버전이 저절로 열립니다.'; return; }
+            b.disabled = false; b.textContent = '지금 업데이트'; $('#upProg').hidden = true;
+            toast('자동 설치를 하지 못했습니다: ' + ((r && r.message) || '') + ' 설치 페이지에서 받아 주세요.');
+          });
+        });
+      }
       setTimeout(function () {
         host.checkUpdate().then(function (u) {
           if (!u || !u.version) return;
           $('#upVer').textContent = u.version; $('#upCur').textContent = u.current;
           $('#upNotes').textContent = u.notes || '';
+          $('#btnUpInstall').hidden = !u.canInstall;
           $('#updateBar').hidden = false;
         });
       }, 1200);

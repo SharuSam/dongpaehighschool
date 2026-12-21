@@ -1,13 +1,13 @@
 name: 생기부 점검 도우미 안내 페이지
 
 # GitHub Pages 전체를 올립니다. 저장소 맨 위의 기존 페이지(입학설명회 index.html 등)는 그대로 두고,
-# 생기부 점검 도우미 설치·사용 안내 페이지는 /saenggibu-checker/ 아래에 올립니다.
+# 생기부 점검 도우미 설치·사용 안내 페이지는 /saenggibu-checker/, 웹 버전은 /saenggibu-checker/app/ 에 올립니다.
 # 버전 정보는 안내 페이지가 깃허브 릴리스에서 바로 읽으므로 새 릴리스 때 다시 올리지 않아도 됩니다.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['saenggibu-checker/app/**', 'saenggibu-checker/electron/**', 'saenggibu-checker/test/**', 'saenggibu-checker/samples/**']
+    paths-ignore: ['saenggibu-checker/electron/**', 'saenggibu-checker/test/**', 'saenggibu-checker/samples/**']
 
 permissions:
   contents: read
@@ -33,6 +33,8 @@ jobs:
           find . -maxdepth 1 -type f ! -name '.*' -exec cp {} _site/ \;
           mkdir _site/saenggibu-checker
           cp -r saenggibu-checker/site/. _site/saenggibu-checker/
+          # 설치 없이 브라우저에서 바로 쓰는 웹 버전
+          cp -r saenggibu-checker/app _site/saenggibu-checker/app
           ls -la _site _site/saenggibu-checker
       - uses: actions/upload-pages-artifact@v3
         with:
