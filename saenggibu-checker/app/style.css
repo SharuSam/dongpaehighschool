@@ -58,6 +58,7 @@ h2{font-size:18px}
 .hw{display:flex;gap:16px;justify-content:space-between;align-items:center;padding-top:7px;padding-bottom:7px}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
 .brand .logo{height:32px;width:auto;display:block}
+.brand .logo.square{height:36px;border-radius:8px}
 :root[data-theme="dark"] .brand .logo{background:#fff;border-radius:6px;padding:2px}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .brand .logo{background:#fff;border-radius:6px;padding:2px}}
 .bt{display:flex;flex-direction:column;line-height:1.25}

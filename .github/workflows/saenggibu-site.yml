@@ -1,7 +1,7 @@
 name: 생기부 점검 도우미 안내 페이지
 
 # GitHub Pages 전체를 올립니다. 저장소 맨 위의 기존 페이지(입학설명회 index.html 등)는 그대로 두고,
-# 생기부 점검 도우미 설치·사용 안내 페이지는 /saenggibu-checker/, 웹 버전은 /saenggibu-checker/app/ 에 올립니다.
+# 생기부 점검 도우미 동패고판은 /saenggibu-checker/(웹 버전 app/), 전국판은 /saenggibu-checker/national/(웹 버전 app/) 에 올립니다.
 # 버전 정보는 안내 페이지가 깃허브 릴리스에서 바로 읽으므로 새 릴리스 때 다시 올리지 않아도 됩니다.
 on:
   workflow_dispatch:
@@ -35,6 +35,14 @@ jobs:
           cp -r saenggibu-checker/site/. _site/saenggibu-checker/
           # 설치 없이 브라우저에서 바로 쓰는 웹 버전
           cp -r saenggibu-checker/app _site/saenggibu-checker/app
+          node saenggibu-checker/scripts/edition.js dongpae _site/saenggibu-checker/app _site/saenggibu-checker
+          # 전국 고등학교판: 안내 페이지 /saenggibu-checker/national/, 웹 버전 /saenggibu-checker/national/app/
+          N=_site/saenggibu-checker/national
+          mkdir -p "$N"
+          cp -r saenggibu-checker/site/. "$N/"
+          cp -r saenggibu-checker/app "$N/app"
+          rm -f "$N/app/school-logo.png" "$N/school-logo.png"
+          node saenggibu-checker/scripts/edition.js national "$N/app" "$N"
           ls -la _site _site/saenggibu-checker
       - uses: actions/upload-pages-artifact@v3
         with:

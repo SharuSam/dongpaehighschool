@@ -178,4 +178,14 @@ async function pdfTests() {
   });
 }
 
+// 판(동패고판·전국판) 설치 파일 이름이 서로 섞이지 않는지
+{
+  const D = require('../editions/dongpae.js'), N = require('../editions/national.js');
+  const names = ['saenggibu-checker-setup-1.3.0.exe', 'saenggibu-checker-portable-1.3.0.exe', 'saenggibu-checker-national-setup-1.3.0.exe', 'saenggibu-checker-national-portable-1.3.0.exe'];
+  t('동패고판은 자기 설치 파일만 고름', () => { const m = names.filter(n => new RegExp(D.setupAsset).test(n)); assert(m.length === 1 && m[0] === names[0], m.join(',')); });
+  t('전국판은 자기 설치 파일만 고름', () => { const m = names.filter(n => new RegExp(N.setupAsset).test(n)); assert(m.length === 1 && m[0] === names[2], m.join(',')); });
+  t('전국판 화면(로고·머리·학교 설정 예시)에는 동패고 이름이 없음', () => { ['logo', 'logoAlt', 'title', 'subtitle', 'footName', 'footDesc', 'bannedHint', 'appName'].forEach(k => assert(!/동패|dongpae/i.test(N[k]), k)); });
+  t('두 판 모두 만든 사람 표시가 같음', () => assert(D.maker === N.maker && /주홍열/.test(D.maker), D.maker + ' / ' + N.maker));
+}
+
 pdfTests().catch(e => { console.error(e); process.exitCode = 1; }).then(() => console.log('\n' + pass + '개 통과' + (process.exitCode ? ', 실패 있음' : '')));
