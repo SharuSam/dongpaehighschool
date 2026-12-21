@@ -6,6 +6,9 @@ const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('e
 const path = require('path');
 const https = require('https');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
 
 const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
 const README_NAME = '여기에 나이스 엑셀 파일을 넣으세요.txt';
@@ -36,8 +39,18 @@ function checkUpdate() {
         try {
           const list = JSON.parse(body).filter(r => r && !r.draft && !r.prerelease && String(r.tag_name).startsWith(TAG_PREFIX));
           let best = null;
-          list.forEach(r => { const v = r.tag_name.slice(TAG_PREFIX.length); if (!best || cmpVer(v, best.version) > 0) best = { version: v, notes: String(r.body || '').slice(0, 2000), date: r.published_at, url: r.html_url }; });
-          if (best && cmpVer(best.version, app.getVersion()) > 0) resolve(Object.assign(best, { current: app.getVersion(), site: SITE }));
+          list.forEach(r => {
+            const v = r.tag_name.slice(TAG_PREFIX.length);
+            if (best && cmpVer(v, best.version) <= 0) return;
+            const a = (r.assets || []).find(x => /-setup-[\d.]+\.exe$/i.test(x.name || ''));
+            best = { version: v, notes: String(r.body || '').slice(0, 2000), date: r.published_at, url: r.html_url,
+              setup: a ? { name: a.name, url: a.browser_download_url, size: a.size, digest: a.digest || '' } : null };
+          });
+          if (best && cmpVer(best.version, app.getVersion()) > 0) {
+            pendingSetup = best.setup;
+            resolve({ version: best.version, notes: best.notes, date: best.date, url: best.url, current: app.getVersion(), site: SITE,
+              canInstall: !!(best.setup && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_FILE) });
+          }
           else resolve({ none: true, current: app.getVersion(), latest: best ? best.version : '' });
         } catch (e) { resolve({ error: true }); }
       });
@@ -45,6 +58,56 @@ function checkUpdate() {
     req.on('timeout', () => req.destroy());
     req.on('error', () => resolve({ error: true }));
   });
+}
+
+// ---------- 새 버전 바로 설치 ----------
+// 프로그램이 깃허브 릴리스의 설치 파일을 직접 받아 조용히 설치(/S)한 뒤 새 버전을 다시 엽니다.
+// 받는 곳은 이 저장소의 릴리스 주소로만 한정하고, 깃허브가 알려 준 SHA-256 값과 맞을 때만 실행합니다.
+let pendingSetup = null;
+const DL_HOSTS = ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com'];
+function download(url, dest, size, onProgress, hops) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(url); } catch (e) { return reject(new Error('주소 오류')); }
+    if (u.protocol !== 'https:' || DL_HOSTS.indexOf(u.hostname) < 0) return reject(new Error('허용되지 않은 주소'));
+    const req = https.get(u, { headers: { 'User-Agent': 'saenggibu-checker' }, timeout: 30000 }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        if ((hops || 0) > 5) return reject(new Error('너무 많은 이동'));
+        return resolve(download(new URL(res.headers.location, u).toString(), dest, size, onProgress, (hops || 0) + 1));
+      }
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error('내려받기 실패 ' + res.statusCode)); }
+      const out = fs.createWriteStream(dest);
+      const hash = crypto.createHash('sha256');
+      let got = 0, last = 0;
+      res.on('data', (c) => {
+        got += c.length; hash.update(c);
+        const now = Date.now();
+        if (now - last > 200) { last = now; onProgress(size ? got / size : 0); }
+      });
+      res.pipe(out);
+      out.on('finish', () => out.close(() => resolve('sha256:' + hash.digest('hex'))));
+      out.on('error', reject);
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('시간 초과')));
+    req.on('error', reject);
+  });
+}
+async function installUpdate(sender) {
+  const a = pendingSetup;
+  if (!a || !/^https:\/\/github\.com\/SharuSam\/dongpaehighschool\/releases\/download\//.test(a.url)) throw new Error('설치 파일 정보를 찾지 못했습니다.');
+  if (process.platform !== 'win32') throw new Error('Windows에서만 바로 설치할 수 있습니다.');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sgb-update-'));
+  const dest = path.join(dir, path.basename(a.name).replace(/[^A-Za-z0-9._-]/g, '_'));
+  const digest = await download(a.url, dest, a.size, (p) => { try { sender.send('update-progress', p); } catch (e) { /* 창 닫힘 */ } });
+  if (a.size && fs.statSync(dest).size !== a.size) throw new Error('받은 파일 크기가 맞지 않습니다.');
+  if (a.digest && a.digest.toLowerCase() !== digest) throw new Error('받은 파일 확인값이 맞지 않습니다.');
+  // /S: 묻지 않고 설치, --force-run: 설치가 끝나면 새 버전 실행
+  const child = spawn(dest, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: false });
+  child.unref();
+  setTimeout(() => app.quit(), 500);
+  return true;
 }
 
 function readConfig() {
@@ -94,7 +157,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 900, minWidth: 900, minHeight: 600,
     title: '생기부 점검 도우미',
-    backgroundColor: '#FEF7FF',
+    backgroundColor: '#F2F3F5',
     icon: path.join(__dirname, '..', 'app', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -169,6 +232,9 @@ app.whenReady().then(() => {
   ipcMain.handle('set-update-check', async (_e, on) => { const c = readConfig(); c.noUpdateCheck = !on; writeConfig(c); return true; });
   ipcMain.handle('app-info', async () => ({ version: app.getVersion(), updateCheck: !readConfig().noUpdateCheck, site: SITE }));
   ipcMain.handle('open-site', async () => { await shell.openExternal(SITE); return true; });
+  ipcMain.handle('install-update', async (e) => {
+    try { await installUpdate(e.sender); return { ok: true }; } catch (err) { return { ok: false, message: String(err && err.message || err) }; }
+  });
   ipcMain.handle('open-folder', async () => { await shell.openPath(currentFolder()); return true; });
   ipcMain.handle('choose-folder', async () => {
     const r = await dialog.showOpenDialog(win, { title: '점검 폴더 고르기', defaultPath: currentFolder(), properties: ['openDirectory', 'createDirectory'] });

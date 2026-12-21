@@ -636,7 +636,7 @@
     // 새 버전 알림 (Electron에서만, 본체가 깃허브 릴리스 정보를 읽음)
     if (host && host.appInfo) {
       host.appInfo().then(function (info) {
-        $('#appVer').textContent = info.version; $('#verLine').hidden = false; $('#updRow').hidden = false;
+        $('#appVer').textContent = info.version; $('#verLine').hidden = false; $('#btnSite').hidden = false; $('#updRow').hidden = false;
         $('#setUpdate').checked = info.updateCheck;
       });
       $('#btnSite').addEventListener('click', function () { host.openSite(); });
@@ -644,11 +644,24 @@
       $('#btnUpSite').addEventListener('click', function () { host.openSite(); });
       $('#btnUpNotes').addEventListener('click', function () { $('#upNotes').hidden = !$('#upNotes').hidden; });
       $('#btnUpClose').addEventListener('click', function () { $('#updateBar').hidden = true; });
+      if (host.installUpdate) {
+        host.onUpdateProgress(function (p) { $('#upProg').textContent = '내려받는 중 ' + Math.round(p * 100) + '%'; });
+        $('#btnUpInstall').addEventListener('click', function () {
+          var b = $('#btnUpInstall'); b.disabled = true; b.textContent = '준비 중…';
+          $('#upProg').hidden = false; $('#upProg').textContent = '내려받는 중 0%';
+          host.installUpdate().then(function (r) {
+            if (r && r.ok) { $('#upProg').textContent = '설치하는 중입니다. 잠시 뒤 새 버전이 저절로 열립니다.'; return; }
+            b.disabled = false; b.textContent = '지금 업데이트'; $('#upProg').hidden = true;
+            toast('자동 설치를 하지 못했습니다: ' + ((r && r.message) || '') + ' 설치 페이지에서 받아 주세요.');
+          });
+        });
+      }
       setTimeout(function () {
         host.checkUpdate().then(function (u) {
           if (!u || !u.version) return;
           $('#upVer').textContent = u.version; $('#upCur').textContent = u.current;
           $('#upNotes').textContent = u.notes || '';
+          $('#btnUpInstall').hidden = !u.canInstall;
           $('#updateBar').hidden = false;
         });
       }, 1200);

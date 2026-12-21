@@ -1,7 +1,7 @@
 {
   "name": "saenggibu-checker",
   "productName": "생기부점검도우미",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "나이스에서 받은 학교생활기록부 엑셀을 2026학년도 기재요령 기준으로 점검하는 PC 프로그램 (오프라인)",
   "main": "electron/main.js",
   "author": "동패고등학교",
@@ -37,9 +37,10 @@
       "signExecutable": false
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "생기부 점검 도우미",

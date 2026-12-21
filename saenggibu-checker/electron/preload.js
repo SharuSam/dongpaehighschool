@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('sgbHost', {
   setUpdateCheck: (on) => ipcRenderer.invoke('set-update-check', on),
   appInfo: () => ipcRenderer.invoke('app-info'),
   openSite: () => ipcRenderer.invoke('open-site'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(Number(p) || 0)),
   saveFile: (name, data) => ipcRenderer.invoke('save-file', name, data),
   onFolderChanged: (cb) => ipcRenderer.on('folder-changed', () => cb())
 });
