@@ -98,6 +98,7 @@
         '</td><td class="n">' + s.records.length + '</td><td>' + status + '</td></tr>';
     });
     tb.innerHTML = html;
+    renderGrades();
     $('#fileTableWrap').hidden = !state.sheets.length;
     $('#fileEmpty').hidden = !!state.sheets.length;
     $$('.areaSel').forEach(function (sel) {
@@ -111,10 +112,25 @@
     updateAnalyzeBtn();
   }
 
-  function allRecords() {
+  function allRecords(ignoreGrade) {
     var out = [];
     state.sheets.forEach(function (s) { sheetRecords(s).forEach(function (r) { if (r.area && r.area !== 'chang') out.push(r); }); });
+    if (!ignoreGrade && state.gradeOff) out = out.filter(function (r) { return !state.gradeOff[r.grade || '-']; });
     return out;
+  }
+
+  function renderGrades() {
+    var g = {};
+    allRecords(true).forEach(function (r) { g[r.grade || '-'] = (g[r.grade || '-'] || 0) + 1; });
+    var keys = Object.keys(g).sort();
+    state.gradeOff = state.gradeOff || {};
+    $('#gradeRow').hidden = keys.length < 2;
+    $('#gradeList').innerHTML = keys.map(function (k) {
+      return '<button type="button" class="chip grade' + (state.gradeOff[k] ? '' : ' on') + '" data-grade="' + esc(k) + '">' + (k === '-' ? '학년 없음' : esc(k) + '학년') + ' <small>' + g[k] + '건</small></button>';
+    }).join('');
+    document.querySelectorAll('#gradeList [data-grade]').forEach(function (b) {
+      b.addEventListener('click', function () { var k = b.getAttribute('data-grade'); state.gradeOff[k] = !state.gradeOff[k]; renderGrades(); updateAnalyzeBtn(); });
+    });
   }
 
   function updateAnalyzeBtn() {
@@ -175,7 +191,7 @@
       areas: selectedAreas(),
       banned: splitList($('#setBanned').value),
       allow: splitList($('#setAllow').value),
-      dupMin: +$('#setDupMin').value || 3,
+      dupMin: +$('#setDupMin').value || 5,
       noDup: +$('#setDupMin').value === 0,
       noStyle: !$('#setStyle').checked
     };
@@ -244,14 +260,24 @@
     var vis = r.issues.filter(function (i) { return state.sev[i.sev]; });
     var lim = r.limitBytes || 0, pct = lim ? Math.min(100, Math.round(r.bytes / lim * 100)) : 0;
     var meter = lim ? '<span class="meter' + (r.bytes > lim ? ' over' : '') + '" title="나이스 기준 바이트"><i style="width:' + pct + '%"></i></span><span class="bytes">' + r.bytes.toLocaleString() + ' / ' + lim.toLocaleString() + 'B</span>' : '';
-    var title = esc(AREA_NAME[r.area] || r.area) + (r.subject ? ' · ' + esc(r.subject) : '') + (r.semester ? ' · ' + esc(r.semester) + '학기' : '') + (r.club ? ' · ' + esc(r.club) : '');
+    var title = (r.grade ? '<span class="gchip">' + esc(r.grade) + '학년' + (r.year ? ' · ' + esc(r.year) : '') + '</span> ' : '') + esc(AREA_NAME[r.area] || r.area) + (r.subject ? ' · ' + esc(r.subject) : '') + (r.semester ? ' · ' + esc(r.semester) + '학기' : '') + (r.club ? ' · ' + esc(r.club) : '') + (r.hope ? ' · 희망분야: ' + esc(r.hope) : '');
     var h = '<article class="rec">';
     h += '<div class="rec-h">' + (withStudent ? '<b class="who">' + esc(withStudent) + '</b>' : '') + '<span class="area">' + title + '</span>' + meter +
       '<button type="button" class="btn text sm copy" data-copy="1" title="원문 복사">복사</button></div>';
     h += '<div class="txt">' + (r.text ? highlight(r.text, vis) : '<span class="muted">(내용 없음)</span>') + '</div>';
     if (vis.length) {
-      h += '<ul class="iss">' + vis.map(function (i) {
-        return '<li class="' + i.sev + '"><span class="sv">' + R.SEV[i.sev].label + '</span><div><b>' + esc(i.title) + '</b>' + (i.found ? ' <q>' + esc(i.found) + '</q>' : '') +
+      // 같은 지적은 한 줄로 묶음
+      var groups = [], gmap = {};
+      vis.forEach(function (i) {
+        var k = i.sev + '|' + i.rule;
+        if (!gmap[k]) { gmap[k] = { sev: i.sev, title: i.title, why: i.why, fix: i.fix, ref: i.ref, found: [], n: 0 }; groups.push(gmap[k]); }
+        gmap[k].n++;
+        var f = (i.found || '').trim();
+        if (f && gmap[k].found.indexOf(f) < 0) gmap[k].found.push(f);
+      });
+      h += '<ul class="iss">' + groups.map(function (i) {
+        var fq = i.found.slice(0, 6).map(function (f) { return '<q>' + esc(f) + '</q>'; }).join(' ') + (i.found.length > 6 ? ' …' : '');
+        return '<li class="' + i.sev + '"><span class="sv">' + R.SEV[i.sev].label + '</span><div><b>' + esc(i.title) + '</b>' + (i.n > 1 ? ' <small>(' + i.n + '곳)</small>' : '') + (fq ? ' ' + fq : '') +
           '<p>' + esc(i.why) + '</p><p class="fix">→ ' + esc(i.fix) + '</p>' + (i.ref ? '<p class="ref">근거: ' + esc(i.ref) + '</p>' : '') + '</div></li>';
       }).join('') + '</ul>';
     } else {
@@ -318,7 +344,7 @@
   // ---------- 보고서 ----------
   function exportXlsx() {
     var res = state.result; if (!res) return;
-    var rows = [['학년', '반', '번호', '성명', '학생개인번호', '영역', '과목', '구분', '지적 항목', '해당 표현', '설명', '수정 제안', '근거', '바이트', '원문', '파일', '행']];
+    var rows = [['기록 학년', '반', '번호', '성명', '학생개인번호', '영역', '과목', '구분', '지적 항목', '해당 표현', '설명', '수정 제안', '근거', '바이트', '원문', '파일', '행']];
     res.students.forEach(function (st) {
       st.records.forEach(function (r) {
         if (!r.issues.length) {

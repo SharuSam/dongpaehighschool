@@ -67,21 +67,18 @@
     return '';
   }
 
-  // 병합된 셀 값을 범위 전체에 채워 넣기
+  // 세로로 병합된 셀(번호·성명 등) 값을 아래 칸에도 채워 넣기
+  // 가로 병합은 채우지 않음: 나이스 출력 양식은 한 내용을 여러 열에 걸쳐 병합하므로 첫 칸에만 둠
   function fillMerges(ws, XLSX) {
     var merges = ws['!merges'] || [];
     merges.forEach(function (m) {
+      if (m.e.r === m.s.r) return;
       var top = XLSX.utils.encode_cell({ r: m.s.r, c: m.s.c });
       var v = ws[top];
-      if (!v) return;
-      for (var r = m.s.r; r <= m.e.r; r++) {
-        for (var c = m.s.c; c <= m.e.c; c++) {
-          if (r === m.s.r && c === m.s.c) continue;
-          var a = XLSX.utils.encode_cell({ r: r, c: c });
-          // 세로로 병합된 서술 칸은 복제하지 않음(같은 글이 두 번 잡히는 것 방지)
-          if (r !== m.s.r && String(v.v || '').length > 40) continue;
-          ws[a] = { t: v.t, v: v.v, w: v.w };
-        }
+      if (!v || String(v.v || '').length > 40) return; // 긴 서술 칸은 복제하지 않음
+      for (var r = m.s.r + 1; r <= m.e.r; r++) {
+        var a = XLSX.utils.encode_cell({ r: r, c: m.s.c });
+        ws[a] = { t: v.t, v: v.v, w: v.w };
       }
     });
   }
@@ -95,6 +92,27 @@
       if (score > bestScore) { bestScore = score; best = i; }
     }
     return bestScore >= 2 ? best : -1;
+  }
+
+  // '1.0' 처럼 소수점으로 저장된 번호를 '1'로
+  function num0(v) { return /^\d+\.0+$/.test(v) ? v.replace(/\.0+$/, '') : v; }
+
+  // '과목명: 내용' 단위로 나누기 (줄 첫머리에 과목명과 쌍점이 있을 때)
+  var SUBJ_LINE = /(^|\n)\s*([^\n:：]{1,40}?)\s*[:：]\s/g;
+  function splitSubjects(text) {
+    if (!text) return null;
+    var marks = [], m;
+    SUBJ_LINE.lastIndex = 0;
+    while ((m = SUBJ_LINE.exec(text))) {
+      var name = m[2].trim();
+      if (/[.。!?]$/.test(name) || name.length > 40) continue;
+      marks.push({ subject: name, start: m.index + m[1].length, body: m.index + m[0].length });
+    }
+    if (!marks.length || marks[0].start > 0 && text.slice(0, marks[0].start).trim()) return null;
+    return marks.map(function (mk, i) {
+      var end = i + 1 < marks.length ? marks[i + 1].start : text.length;
+      return { subject: mk.subject, text: text.slice(mk.body, end).trim() };
+    });
   }
 
   function parseSheet(rows, sheetName, fileName) {
@@ -111,8 +129,7 @@
     if (nextScore >= 2 && nextLong === 0) {
       header = header.map(function (v, i) {
         var n = clean(next[i]);
-        if (!n || key(n) === key(v)) return v;
-        return v ? v + ' ' + n : n;
+        return n.trim() ? n : v; // 아래 줄(세부 제목)을 우선
       });
       for (var j = header.length; j < next.length; j++) header[j] = clean(next[j]);
       dataStart = h + 2;
@@ -159,45 +176,104 @@
     out.area = a;
     out.areaSource = a ? src : '';
 
-    var last = null;
-    var ff = { year: '', grade: '', semester: '', cls: '', num: '', name: '', sid: '', subject: '', area: '' };
+    var last = null, pageBreak = false, label = { grade: '', cls: '' };
+    // 맨 위 제목 영역에서 '2학년 1반' 같은 학급 표시 찾기 (나이스 출력 양식)
+    var docYear = '';
+    for (var t0 = 0; t0 < h; t0++) {
+      var line = (rows[t0] || []).map(clean).join(' ');
+      var lm = line.match(/(\d+)\s*학년\s*(\d+)\s*반/);
+      if (lm) { label.grade = lm[1]; label.cls = lm[2]; }
+      var dm = line.match(/(20\d\d)\.\s?(\d{1,2})\.\s?\d{1,2}\.?/);
+      if (dm) docYear = String(+dm[1] - (+dm[2] <= 2 ? 1 : 0)); // 1~2월 출력물은 전 학년도
+    }
+    var ff = { year: '', grade: '', semester: '', cls: '', num: '', name: '', sid: '' };
+    var sameArea = function (r1, r0) { return !r1.areaCell || r1.areaCell === r0.areaCell; };
+    var append = function (target, txt, brk) {
+      if (!target.text) target.text = txt.replace(/^\s+/, '');
+      else target.text += (brk ? '' : '\n') + txt;
+      if (brk) target.joined = true;
+    };
     for (var r2 = dataStart; r2 < rows.length; r2++) {
       var row = rows[r2] || [];
-      var get = function (role) { return roles[role] === undefined ? '' : clean(row[roles[role]]).trim(); };
+      var cells = row.map(clean).filter(function (c) { return c.trim(); });
+      if (!cells.length) continue;
+      var get = function (role) { return roles[role] === undefined ? '' : num0(clean(row[roles[role]]).trim()); };
       var text = clean(row[textCol]);
       var textTrim = text.trim();
+      // 학급 표시 줄 (페이지마다 반복)
+      var lab = cells.length <= 2 ? cells.join(' ').match(/^\s*(\d+)\s*학년\s*(\d+)\s*반\s*$/) : null;
+      if (lab) { label.grade = lab[1]; label.cls = lab[2]; pageBreak = true; continue; }
+      // 쪽 번호 줄 (예: 3 / 68 학교명)
+      if (!textTrim && cells.some(function (c) { return c.trim() === '/'; })) { pageBreak = true; continue; }
+      // 반복되는 제목 줄, 출력일·사용자명 줄
+      if (cells.every(function (c) { var k = key(c); return HEADER_WORDS.test(k) || /^창의적체험활동|^학교생활기록부|^사용자명|^\d{4}\.\d{1,2}\.\d{1,2}\.?$/.test(k); })) { pageBreak = true; continue; }
+
       var rec = {
         year: get('year'), grade: get('grade'), semester: get('semester'), cls: get('cls'), num: get('num'),
         name: get('name'), sid: get('sid'), subject: get('subject'), areaCell: get('area'), status: get('status'),
-        hours: get('hours'), club: get('club'), place: get('place'), date: get('date'), gifted: get('gifted')
+        hours: get('hours'), club: get('club'), place: get('place'), date: get('date'), gifted: get('gifted'), hope: ''
       };
       var cn = get('clsnum');
-      if (cn) { var m = cn.split(/[\/\-]/); rec.cls = rec.cls || (m[0] || '').trim(); rec.num = rec.num || (m[1] || '').trim(); }
-      var hasKey = rec.num || rec.name || rec.sid;
-      var isEmptyRow = !row.some(function (c) { return clean(c).trim(); });
-      if (isEmptyRow) continue;
-      // 제목 행이 반복되는 경우(페이지마다 제목) 건너뜀
-      if (key(row[textCol]) === keys[textCol]) continue;
-      if (!hasKey && !rec.subject && !rec.areaCell && textTrim && last) {
-        // 이어지는 줄: 앞 기록에 이어 붙임
-        last.text += '\n' + text;
+      if (cn) { var m = cn.split(/[\/\-]/); rec.cls = rec.cls || num0((m[0] || '').trim()); rec.num = rec.num || num0((m[1] || '').trim()); }
+      // 번호 칸에 '<체육·예술 / 과학탐구실험>' 같은 구분 제목만 있는 줄
+      if (rec.num && !/^\d+$/.test(rec.num) && !textTrim) continue;
+      // 진로활동 '희망분야' 줄: 희망 분야는 따로 보관하고 본문은 다음 줄부터
+      if (key(text) === '희망분야') {
+        rec.hope = row.slice(textCol + 1).map(clean).filter(function (c) { return c.trim(); }).join(' ').trim();
+        text = ''; textTrim = '';
+      }
+      var hasKey = !!(rec.num || rec.name || rec.sid);
+      var sameStu = last && hasKey && (!rec.num || rec.num === last.num) && (!rec.name || !last.name || rec.name === last.name) && (!rec.sid || rec.sid === last.sid);
+      var noKeys = !hasKey && !rec.grade && !rec.subject && !rec.areaCell;
+
+      // 이어지는 줄 처리 (같은 칸 내용이 줄이나 쪽을 넘어간 경우)
+      if (last && textTrim && (noKeys || (sameStu && !rec.grade && !rec.subject && !rec.areaCell))) {
+        append(last, text, pageBreak); pageBreak = false; continue;
+      }
+      var sameAll = sameStu && rec.grade === last.grade && rec.areaCell === last.areaCell && rec.subject === last.subject && rec.grade !== '' ;
+      if (last && sameStu && (sameAll || (pageBreak && (!rec.grade || rec.grade === last.grade) && sameArea(rec, last) && (!rec.subject || rec.subject === last.subject)))) {
+        // 같은 학생·학년·영역이 다시 찍힌 줄(쪽 넘김 또는 병합 칸) → 앞 기록에 이어 붙임
+        if (textTrim) { append(last, text, pageBreak); pageBreak = false; }
+        if (rec.hope) last.hope = rec.hope;
         continue;
       }
-      if (!hasKey && !textTrim) continue;
-      // 빈 칸은 위 행 값으로 채움(같은 학생의 여러 과목 등)
+      if (!hasKey && !textTrim && !rec.grade && !rec.areaCell && !rec.hope) continue;
+      pageBreak = false;
+      // 빈 칸은 위 행 값으로 채움(같은 학생의 여러 학년·영역 등)
       ['year', 'grade', 'semester', 'cls', 'num', 'name', 'sid'].forEach(function (k) {
-        if (rec[k]) ff[k] = rec[k]; else if (!hasKey || k === 'year' || k === 'grade' || k === 'semester') rec[k] = ff[k];
+        if (rec[k]) ff[k] = rec[k];
+        else if (!hasKey || k === 'year' || k === 'grade' || k === 'semester') rec[k] = ff[k];
       });
-      if (hasKey) { ff.subject = rec.subject; ff.area = rec.areaCell; }
+      if (hasKey && !rec.name && last && rec.num === last.num) rec.name = last.name;
+      rec.cls = rec.cls || label.cls;
+      rec.curGrade = label.grade;
+      // 학년도: 열에 있으면 그대로, 없으면 출력일의 학년도와 학년 차이로 계산
+      if (!rec.year && docYear && label.grade && rec.grade && /^\d+$/.test(rec.grade)) rec.year = String(+docYear - (+label.grade - +rec.grade));
       var area = a;
       if (a === 'chang' || roles.area !== undefined) area = areaFromCell(rec.areaCell) || (a === 'chang' ? '' : a);
       rec.area = area;
-      rec.text = text;
+      rec.text = textTrim ? text : '';
       rec.file = fileName;
       rec.sheet = sheetName;
       rec.row = r2 + 1;
       out.records.push(rec);
       last = rec;
+    }
+    // 첫 쪽에 학급 표시가 없던 경우: 뒤에서 찾은 학급 표시로 채움
+    if (label.cls) out.records.forEach(function (rr) {
+      if (!rr.cls) rr.cls = label.cls;
+      if (!rr.curGrade) rr.curGrade = label.grade;
+      if (!rr.year && docYear && rr.curGrade && /^\d+$/.test(rr.grade || '')) rr.year = String(+docYear - (+rr.curGrade - +rr.grade));
+    });
+    // 담임용 출력 양식의 세특: 한 칸에 '과목명: 내용'이 줄마다 이어져 있으면 과목별로 나눔
+    if (a === 'seteuk' && roles.subject === undefined) {
+      var split = [];
+      out.records.forEach(function (rr) {
+        var parts = splitSubjects(rr.text);
+        if (!parts) { split.push(rr); return; }
+        parts.forEach(function (pt) { var c = Object.assign({}, rr); c.subject = pt.subject; c.text = pt.text; split.push(c); });
+      });
+      out.records = split;
     }
     out.records.forEach(function (rr) { rr.text = rr.text.replace(/^\s+|\s+$/g, ''); });
     return out;

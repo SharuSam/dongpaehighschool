@@ -26,6 +26,10 @@
     { id: 'haengteuk', group: '행동특성 및 종합의견', name: '행동특성 및 종합의견',          limit: 300, needText: true }
   ];
 
+  // 2025학년도 이전 기록의 최대 글자수(2026학년도에 줄어든 항목만). 그 밖의 항목은 AREAS의 limit과 같음
+  var PREV_LIMITS = { jinro: 700, bongsa: 250, haengteuk: 500 };
+  var LIMIT_YEAR = 2026;
+
   var SEV = {
     error: { label: '오류', desc: '기재 금지 또는 기준 위반, 반드시 수정' },
     check: { label: '확인 필요', desc: '금지 사항일 수 있으니 문맥을 보고 판단' },
@@ -68,7 +72,7 @@
   var RULES = [
     {
       id: 'lang-test', sev: 'error', title: '공인어학시험', areas: ALL_TEXT, ref: REF.caution,
-      re: /(?<![A-Za-z])(?:TOEIC|TOEFL|TEPS|HSK|JLPT|JPT|DELF|DALF|TestDaF|TESTDAF|DSH|DSD|TORFL|DELE|OPIc|OPIC|IELTS)(?![A-Za-z])|토익|토플|텝스|오픽|아이엘츠|한자\s?능력\s?검정|한자\s?검정|한자\s?급수|실용\s?한자|상공회의소\s?한자|상무\s?한검|공인\s?어학|어학\s?시험|어학\s?성적/gi,
+      re: /(?<![A-Za-z])(?:TOEIC|TOEFL|TEPS|HSK|JLPT|JPT|DELF|DALF|TestDaF|TESTDAF|DSH|DSD|TORFL|DELE|OPIC|IELTS|Toeic|Toefl|Teps|OPIc)(?![A-Za-z])|토익|토플|텝스|(?<![가-힣])오픽|아이엘츠|한자\s?능력\s?검정|한자\s?검정|한자\s?급수|실용\s?한자|상공회의소\s?한자|상무\s?한검|공인\s?어학|어학\s?시험|어학\s?성적/g,
       why: '공인어학시험 참여 사실과 성적은 학교생활기록부 어떤 항목에도 기재할 수 없습니다.',
       fix: '해당 내용을 삭제하세요. 어학 능력은 수업 중 관찰한 구체적 수행으로 서술합니다.'
     },
@@ -86,7 +90,7 @@
     },
     {
       id: 'award', sev: 'check', title: '수상 실적 언급', areas: ALL_TEXT, ref: REF.caution,
-      re: /수상(?!록|스키|가옥|구조)|입상|최우수|우수상|장려상|금상|은상|(?<![가-힣])동상|대상을\s?받|(?<![0-9])[1-3]\s?[위등](?:을|를|으로|로|에)?\s?(?:차지|입상|수상|올라|선정)|준?우승|시상/g,
+      re: /수상(?!록|스키|가옥|구조|도시|버스|레저|택시|교통|안전|생활|운송)|(?<![가-힣])입상|입상(?:을|하|했|함|자|권|작)|최우수상|우수상|장려상|금상|은상|(?<![가-힣])동상|대상을\s?받|(?<![0-9])[1-3]\s?[위등](?:을|를|으로|로|에)?\s?(?:차지|입상|수상|올라|선정)|준?우승|시상식/g,
       why: '수상 실적은 수상경력 항목에만 입력하며, 교외상은 어디에도 기재할 수 없습니다.',
       fix: '수상 관련 표현을 삭제하고 활동 과정에서 보인 역량을 서술하세요.'
     },
@@ -110,19 +114,19 @@
     },
     {
       id: 'score', sev: 'check', title: '성적 수치', areas: ALL_TEXT, ref: REF.caution,
-      re: /(?<![0-9])[1-9]\s?등급|백분위|석차|원점수|표준\s?점수|만점/g,
+      re: /(?<![0-9])[1-9]\s?등급|백분위|석차|원점수|표준\s?점수/g,
       why: '모의고사 등의 성적(원점수, 석차, 등급, 백분위 등)은 기재할 수 없습니다.',
       fix: '성적 수치를 삭제하고 성취 과정을 서술하세요.'
     },
     {
       id: 'paper', sev: 'error', title: '논문 투고·학회 발표', areas: ALL_TEXT, ref: REF.caution,
-      re: /학회지|학술지|학술\s?대회|논문.{0,6}(?:투고|게재|등재)|(?<![A-Za-z])(?:KCI|SCI|SSCI|SCIE)(?![A-Za-z])/g,
+      re: /학술\s?대회|논문.{0,8}(?:투고|게재|등재|발표)|학회.{0,6}(?:발표|투고|게재)|(?<![A-Za-z])(?:KCI|SSCI|SCIE)(?![A-Za-z])|SCI\s?(?:급|논문|저널)/g,
       why: '논문을 학회지 등에 투고·등재하거나 학회에서 발표한 사실은 기재할 수 없습니다.',
       fix: '해당 내용을 삭제하세요.'
     },
     {
       id: 'paper-like', sev: 'check', title: '학회·등재 언급', areas: ALL_TEXT, ref: REF.caution,
-      re: /학회(?!장)|저널|등재/g,
+      re: /학회지|학술지|학회(?!장)|등재/g,
       why: '논문 투고·등재, 학회 발표 사실은 기재할 수 없습니다.',
       fix: '학회·논문 관련 실적이면 삭제하세요.'
     },
@@ -146,19 +150,19 @@
     },
     {
       id: 'abroad', sev: 'error', title: '해외 활동', areas: ALL_TEXT, ref: REF.caution,
-      re: /어학\s?연수|(?:해외|국외)\s?(?:봉사|연수|체험|캠프|탐방|교류|활동|프로그램|여행)/g,
+      re: /어학\s?연수|(?:해외|국외)\s?(?:봉사|연수|체험\s?학습|캠프|탐방|교류\s?활동|봉사\s?활동)/g,
       why: '어학연수, 봉사활동 등 해외 활동실적과 관련 내용은 기재할 수 없습니다.',
       fix: '해당 내용을 삭제하세요.'
     },
     {
       id: 'abroad-like', sev: 'check', title: '해외 관련 언급', areas: except('dokseo'), ref: REF.caution,
-      re: /유학(?!생)|외국에서|해외에서|국외에서/g,
+      re: /(?<![공])유학(?!생|자|사상|경전)|외국에서|해외에서|국외에서|해외\s?(?:여행|체험|활동|프로그램)/g,
       why: '해외 활동실적은 기재할 수 없습니다.',
       fix: '학생의 해외 활동 실적이라면 삭제하세요.'
     },
     {
       id: 'parents', sev: 'check', title: '부모·친인척 언급', areas: except('chulgyeol', 'dokseo'), ref: REF.caution,
-      re: /아버지|어머니|부모|아빠|엄마|부친|모친|할아버지|할머니|조부모|외삼촌|삼촌|이모부|고모부|친척|가족의?\s?직업/g,
+      re: /아버지|어머니|(?<![학한조])부모(?!\s?급여|\s?교육|\s?세대)|아빠|엄마|부친|모친|조부모|외삼촌|이모부|고모부|친척|가족의?\s?직업/g,
       why: '부모(친인척 포함)의 사회·경제적 지위(직종·직업·직장·직위)를 암시하는 내용은 기재할 수 없습니다.',
       fix: '부모의 직업·직장·지위가 드러나면 삭제하세요.'
     },
@@ -170,9 +174,15 @@
     },
     {
       id: 'univ', sev: 'error', title: '대학명', areas: except('dokseo'), ref: REF.caution,
-      re: new RegExp(UNI + '\\s?대(?:학교)?(?![가-힣]*(?:회|왕|로|공원|교(?!수)|표|비|상|기|가|사|응|화|체|부|단|형|칭|략|폭|량|규모|중|안|조|입|접|도|관))|[가-힣]{2,10}대학교|(?<![A-Za-z])(?:MIT|KAIST|POSTECH|UNIST|DGIST|GIST)(?![A-Za-z])|하버드|스탠[퍼포]드|옥스[퍼포]드|케임브리지|캠브리지|프린스턴|칼텍', 'g'),
+      re: new RegExp(UNI + '\\s?대(?:학교)?(?![가-힣]*(?:회|왕|로|공원|교(?!수)|표|비|상|기|가|사|응|화|체|부|단|형|칭|략|폭|량|규모|중|안|조|입|접|도|관))|[가-힣]{2,10}대학교|(?<![A-Za-z])(?:MIT|KAIST|POSTECH|UNIST|DGIST|GIST)(?![A-Za-z])', 'g'),
       why: '구체적인 특정 대학명은 기재할 수 없습니다.',
       fix: "대학명을 삭제하거나 '대학'처럼 일반 명칭으로 바꾸세요."
+    },
+    {
+      id: 'univ-foreign', sev: 'check', title: '외국 대학명', areas: except('dokseo'), ref: REF.caution,
+      re: /하버드|스탠[퍼포]드|옥스[퍼포]드|케임브리지|캠브리지|프린스턴|칼텍|예일\s?대/g,
+      why: '구체적인 특정 대학명은 기재할 수 없습니다. 도시 이름 등 다른 뜻으로 쓴 것인지 확인하세요.',
+      fix: '대학을 가리키면 삭제하거나 일반 명칭으로 바꾸세요.'
     },
     {
       id: 'univ-program', sev: 'check', title: '대학 연계 활동', areas: except('dokseo'), ref: REF.caution,
@@ -183,12 +193,13 @@
     {
       id: 'org', sev: 'check', title: '기관명·상호명', areas: except('dokseo'), ref: REF.caution,
       re: /[가-힣A-Za-z0-9]{2,12}(?:재단|협회|연구소|박물관|미술관|과학관|기념관|도서관|문화원|복지관|복지센터|수련관|청소년센터|병원|은행|그룹|방송국|방송사|신문사|출판사|구청|시청|군청|도청|주민센터|행정복지센터|경찰서|소방서|법원|검찰청|공사|공단|위원회)|주식회사|\(주\)|㈜/g,
+      skip: /^(?:공공|지역|마을|학교|교내|우리|동네|작은|대형|종합|사립|공립|민간|국내|해외|주변|인근|관련|전문|해당|각종|여러|다양한|일반|근처|대학|특수|가상|미래)/,
       why: '구체적인 기관명(기구·단체·조직 포함)과 상호명은 기재할 수 없습니다(교육관련기관은 가능).',
       fix: "기관명을 삭제하거나 '지역 박물관'처럼 일반 명칭으로 바꾸세요."
     },
     {
       id: 'brand', sev: 'check', title: '상호명(제품·서비스명)', areas: except('dokseo'), ref: REF.caution,
-      re: /(?<![A-Za-z가-힣])(?:삼성|엘지|네이버|카카오|구글|애플|유튜브|인스타그램|페이스북|넷플릭스|테슬라|마이크로소프트|아마존|쿠팡|스타벅스|맥도날드|챗\s?GPT|ChatGPT|제미나이|Gemini|클로드|뤼튼|파파고|패들렛|Padlet|캔바|Canva|미리캔버스|노션|Notion|엔트리|스크래치|Scratch|지오지브라|GeoGebra|데스모스|Desmos|띵커벨|클래스카드|퀴즈앤|구글\s?클래스룸|YouTube|Google|Apple|Microsoft|Netflix|Tesla|Samsung|LG|SK|EBS|TED|테드)(?![A-Za-z])/g,
+      re: /(?<![A-Za-z가-힣])(?:삼성|엘지|네이버|카카오|구글|애플(?!리케이션|파이)|유튜브|인스타그램|페이스북|넷플릭스|테슬라|마이크로소프트|아마존|쿠팡|스타벅스|맥도날드|챗\s?GPT|ChatGPT|제미나이|Gemini|뤼튼|파파고|패들렛|Padlet|캔바|Canva|미리캔버스|노션|Notion|엔트리|스크래치|Scratch|지오지브라|GeoGebra|데스모스|Desmos|띵커벨|클래스카드|퀴즈앤|구글\s?클래스룸|YouTube|Google|Apple|Microsoft|Netflix|Tesla|Samsung|LG|SK|EBS|TED|테드)(?![A-Za-z])/g,
       why: '구체적인 상호명은 기재할 수 없습니다. 제품·서비스 이름도 상호명으로 보아 점검에서 자주 지적됩니다.',
       fix: "'생성형 인공지능', '동영상 공유 플랫폼', '협업 도구'처럼 일반 명사로 바꾸세요."
     },
@@ -218,9 +229,15 @@
     },
     {
       id: 'afterschool', sev: 'error', title: '방과후학교', areas: ALL_TEXT, ref: REF.gyogwa,
-      re: /방과\s?후(?:\s?학교|\s?수업|\s?교실|\s?프로그램|\s?강좌|\s?활동)?/g,
+      re: /방과\s?후\s?학교(?!\s?스포츠)|방과\s?후\s?(?:수업|교실|강좌|프로그램)/g,
       why: '방과후학교 활동(수강) 내용은 세특·창체·행특 등 어떤 항목에도 입력할 수 없습니다.',
       fix: '해당 내용을 삭제하세요.'
+    },
+    {
+      id: 'afterschool-like', sev: 'check', title: '방과 후 활동', areas: ALL_TEXT, ref: REF.gyogwa,
+      re: /방과\s?후(?!\s?학교|\s?수업|\s?교실|\s?강좌|\s?프로그램)/g,
+      why: '방과후학교 활동(수강) 내용은 입력할 수 없습니다.',
+      fix: '방과후학교 수강 내용이면 삭제하세요. 다른 뜻(예: 계획·제안 내용)이면 그대로 두어도 됩니다.'
     },
     {
       id: 'gifted', sev: 'error', title: '영재교육', areas: ['jayul', 'dongari', 'jinro', 'haengteuk', 'chulgyeol', 'hakjeok'], ref: REF.haeng,
@@ -242,7 +259,7 @@
     },
     {
       id: 'negative', sev: 'check', title: '부정적 기재', areas: ['haengteuk'], ref: REF.haeng,
-      re: /불성실|산만|문제\s?행동|게으|나태|반항|폭력|무단|잦은\s?지각|지각이\s?잦|태도가\s?불량/g,
+      re: /불성실|산만|문제\s?행동|게으|나태|반항|(?<!언어\s?|학교\s?)폭력(?!\s?예방)|무단(?!\s?횡단)|잦은\s?지각|지각이\s?잦|태도가\s?불량/g,
       why: '부정적인 내용을 기재할 때는 근거가 되는 누가기록이 있어야 합니다.',
       fix: '누가기록 근거를 확인하고, 변화 가능성과 함께 서술했는지 확인하세요.'
     },
@@ -272,9 +289,9 @@
     'PET CT MRI ATP ADP NASA FTA NGO NPO EU MZ SW HW API App UX UI KTX SOS DMZ ICT ODA OTT BTS EV ATM ID PW OS').split(' ');
 
   root.SGB_RULES = {
-    AREAS: AREAS, SEV: SEV, REF: REF, RULES: RULES, DEFAULT_ALLOW: DEFAULT_ALLOW,
+    AREAS: AREAS, PREV_LIMITS: PREV_LIMITS, LIMIT_YEAR: LIMIT_YEAR, SEV: SEV, REF: REF, RULES: RULES, DEFAULT_ALLOW: DEFAULT_ALLOW,
     THESIS_SUBJECTS: THESIS_SUBJECTS, EN_ALLOW: EN_ALLOW, NARRATIVE: NARRATIVE,
-    VERSION: '2026.1 (2026학년도 기재요령 고등학교 기준)'
+    VERSION: '2026.2 (2026학년도 기재요령 고등학교 기준)'
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SGB_RULES;
 })(typeof window !== 'undefined' ? window : globalThis);

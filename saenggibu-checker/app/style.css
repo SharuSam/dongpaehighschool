@@ -114,13 +114,19 @@ label.btn{cursor:pointer}
 .ag legend{font-weight:800;font-size:13px;color:var(--on-sv);padding:0 6px}
 .ac{display:flex;align-items:center;gap:8px;padding:4px 2px;cursor:pointer}
 .ac input{width:18px;height:18px;accent-color:var(--primary)}
-.ac small{color:var(--on-sv);font-size:12px}
+.ac span{flex:1}
+.ac small{color:var(--on-sv);font-size:12px;white-space:nowrap}
 .ac .cnt{margin-left:auto;font-style:normal;font-size:12px;font-weight:700;color:var(--primary)}
 .set-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
 .set-grid label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:14px}
 .set-grid label.row{flex-direction:row;align-items:center;gap:8px}
 .set-grid small{font-weight:400;color:var(--on-sv)}
 .set-grid textarea,.set-grid select{border:1px solid var(--outline-v);border-radius:10px;padding:8px;background:var(--lowest);resize:vertical}
+
+.grade-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding:10px 12px;border-radius:14px;background:var(--s2)}
+.grade-row .lbl{font-weight:800;font-size:14px}
+.chip.grade{opacity:.6}
+.chip.grade.on{opacity:1;background:var(--secondary-c);color:var(--on-secondary-c);border-color:transparent}
 
 /* 결과 */
 .res-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
@@ -169,6 +175,7 @@ label.btn{cursor:pointer}
 .rec:last-child{border-radius:0 0 16px 16px}
 .rec-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .rec-h .area{font-weight:800;color:var(--primary)}
+.gchip{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:999px;background:var(--secondary-c);color:var(--on-secondary-c);margin-right:2px}
 .rec-h .copy{margin-left:auto}
 .meter{display:inline-block;width:90px;height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
 .meter i{display:block;height:100%;background:var(--primary)}

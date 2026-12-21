@@ -34,6 +34,17 @@
     });
     return spans;
   }
+  // 위치 앞쪽 같은 줄에서 여는 따옴표가 닫히지 않았으면 따옴표 안
+  function inQuote(text, pos) {
+    var before = text.slice(Math.max(0, pos - 60), pos);
+    var pairs = [["'", "'"], ['"', '"'], ['‘', '’'], ['“', '”'], ['「', '」'], ['『', '』'], ['<', '>'], ['《', '》'], ['〈', '〉']];
+    for (var i = 0; i < pairs.length; i++) {
+      var o = pairs[i][0], c = pairs[i][1];
+      if (o === c) { if ((before.split(o).length - 1) % 2 === 1) return true; }
+      else if (before.lastIndexOf(o) > before.lastIndexOf(c)) return true;
+    }
+    return false;
+  }
   function inside(spans, s, e) {
     for (var i = 0; i < spans.length; i++) if (spans[i][0] <= s && e <= spans[i][1]) return true;
     return false;
@@ -73,11 +84,15 @@
     var bytes = neisBytes(text);
     rec.bytes = bytes;
     var limit = area ? area.limit : 0;
+    var yr = parseInt(rec.year, 10);
+    if (yr && yr < R.LIMIT_YEAR && R.PREV_LIMITS[rec.area]) limit = R.PREV_LIMITS[rec.area];
     if (rec.area === 'dokseo' && /공통/.test(rec.subject || '')) limit = 500;
     rec.limitBytes = limit * 3;
-    if (limit && bytes > limit * 3) {
+    if (limit && bytes > limit * 3 && rec.joined && bytes - limit * 3 <= 5) {
+      list.push(issue(rec, 'check', 'limit', '글자 수 경계', '최대 ' + limit + '자(' + (limit * 3).toLocaleString() + '바이트)를 ' + (bytes - limit * 3) + '바이트 넘게 계산되었습니다. 출력물이 쪽을 넘어가며 나뉜 글을 이어 붙일 때 생긴 차이일 수 있습니다.', '나이스 화면에서 글자 수를 한 번 확인하세요.', R.REF.limit));
+    } else if (limit && bytes > limit * 3) {
       list.push(issue(rec, 'error', 'limit', '글자 수 초과',
-        area.name + ' 최대 ' + limit + '자(' + (limit * 3).toLocaleString() + '바이트)를 넘었습니다. 현재 ' + bytes.toLocaleString() + '바이트.',
+        (yr ? yr + '학년도 ' : '') + area.name + ' 최대 ' + limit + '자(' + (limit * 3).toLocaleString() + '바이트)를 넘었습니다. 현재 ' + bytes.toLocaleString() + '바이트.',
         (bytes - limit * 3).toLocaleString() + '바이트(한글 약 ' + Math.ceil((bytes - limit * 3) / 3) + '자)를 줄이세요.', R.REF.limit));
     }
 
@@ -91,6 +106,9 @@
         if (!m[0].length) { re.lastIndex++; continue; }
         var s = m.index, e = s + m[0].length;
         if (inside(allow, s, e)) continue;
+        if (rule.skip && rule.skip.test(m[0])) continue;
+        // '확인 필요' 규칙은 따옴표·꺾쇠 안(책·작품 제목 등)의 표현이면 넘어감
+        if (rule.sev !== 'error' && inQuote(text, s)) continue;
         var sev = rule.sev, why = rule.why, fix = rule.fix;
         if (rule.id === 'thesis' && rec.area === 'seteuk' && R.THESIS_SUBJECTS.test(rec.subject || '')) {
           sev = 'check';
@@ -208,7 +226,7 @@
   // 학년·반·번호가 있으면 그것으로 같은 학생을 묶음(파일마다 성명·개인번호 유무가 달라도 합쳐지도록)
   var KEY_GRADE = true;
   function studentKey(r) {
-    if (r.cls && r.num) return [KEY_GRADE ? (r.grade || '') : '', r.cls, r.num].join('|');
+    if (r.cls && r.num) return [KEY_GRADE ? (r.curGrade || r.grade || '') : '', r.cls, r.num].join('|');
     return [r.grade || '', r.cls || '', r.num || '', r.sid || r.name || ''].join('|');
   }
   function studentLabel(r) {
@@ -222,7 +240,7 @@
 
   // 여러 학생에게 똑같이 쓰인 문장 (개별화 부족)
   function checkDuplicates(records, opt) {
-    var minStudents = opt.dupMin || 3, minLen = opt.dupLen || 25;
+    var minStudents = opt.dupMin || 5, minLen = opt.dupLen || 25;
     var groups = {};
     records.forEach(function (r) {
       if (!r.text || R.NARRATIVE.indexOf(r.area) < 0 || r.area === 'chulgyeol' || r.area === 'hakjeok') return;
@@ -246,7 +264,7 @@
         var e = map[k], n = Object.keys(e.students).length;
         if (n >= minStudents) {
           e.hits.forEach(function (h) {
-            h.r.issues.push(issue(h.r, 'check', 'duplicate', '같은 문장 반복', '이 문장이 같은 영역' + (h.r.subject ? '(' + h.r.subject + ')' : '') + '의 학생 ' + n + '명에게 똑같이 쓰였습니다.', '학생의 개별적 특성이 드러나도록 구체적인 관찰 내용으로 바꾸세요.', R.REF.chang, [h.s.start, h.s.end], h.s.text.slice(0, 40)));
+            h.r.issues.push(issue(h.r, 'style', 'duplicate', '여러 학생 공통 문장', '이 문장이 같은 영역' + (h.r.subject ? '(' + h.r.subject + ')' : '') + '의 학생 ' + n + '명에게 똑같이 쓰였습니다.', '공통 활동 소개라면 괜찮지만, 평가 문장이라면 학생의 개별적 특성이 드러나도록 바꾸세요.', R.REF.chang, [h.s.start, h.s.end], h.s.text.slice(0, 40)));
           });
         }
       });
@@ -289,7 +307,7 @@
     var sel = opt.areas || null;
     var target = records.filter(function (r) { return r.area && (!sel || sel.indexOf(r.area) >= 0); });
     // 학년 정보가 없는 파일이 섞여 있으면 반·번호로만 학생을 묶음
-    KEY_GRADE = target.every(function (r) { return r.grade; });
+    KEY_GRADE = target.every(function (r) { return r.curGrade || r.grade; });
     target.forEach(function (r) { r.issues = checkRecord(r, opt); r.bytes = neisBytes(r.text); });
     if (!opt.noDup) checkDuplicates(target, opt);
     checkCommonSum(target);
@@ -299,7 +317,7 @@
     var students = {}, summary = { records: target.length, students: 0, error: 0, check: 0, style: 0, byRule: {}, byArea: {} };
     target.forEach(function (r) {
       var k = studentKey(r);
-      var st = students[k] = students[k] || { key: k, label: '', grade: r.grade, cls: r.cls, num: r.num, name: '', sid: '', records: [], error: 0, check: 0, style: 0 };
+      var st = students[k] = students[k] || { key: k, label: '', grade: r.curGrade || r.grade, cls: r.cls, num: r.num, name: '', sid: '', records: [], error: 0, check: 0, style: 0 };
       if (!st.name && r.name) st.name = r.name;
       if (!st.sid && r.sid) st.sid = r.sid;
       st.label = studentLabel(st);

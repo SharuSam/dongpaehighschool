@@ -56,14 +56,50 @@ t('나이스 과목별 세특 형식 인식', () => {
   assert.strictEqual(s.records[0].num, '1');
   assert.strictEqual(s.records[0].subject, '통합사회1');
 });
-const chang = P.parseFile(new Uint8Array(fs.readFileSync(path.join(__dirname, '..', 'samples', '2026_2학년3반_창체_예시.xlsx'))), 'c.xlsx', XLSX);
+const chang = P.parseFile(new Uint8Array(fs.readFileSync(path.join(__dirname, '..', 'samples', '학교생활기록부 창의적 체험활동_출력양식_예시.xlsx'))), 'c.xlsx', XLSX);
 t('창체 영역 열로 나누기', () => {
   const areas = new Set(chang.sheets[0].records.map(r => r.area));
   assert(areas.has('jayul') && areas.has('dongari') && areas.has('jinro'));
 });
 t('같은 문장 반복 찾기', () => {
-  const out = A.analyze(chang.sheets[0].records.map(r => Object.assign({}, r)), {});
-  assert(out.records.some(r => r.issues.some(i => i.rule === 'duplicate')));
+  const same = '학급 행사에서 친구들과 협력하여 역할을 나누고 맡은 일을 책임감 있게 수행함.';
+  const recs = [1, 2, 3].map(n => ({ cls: '1', num: String(n), area: 'jayul', text: same + ' 학생' + n + '만의 활동을 구체적으로 서술함.' }));
+  const out = A.analyze(recs, { dupMin: 3 });
+  assert(out.records.every(r => r.issues.some(i => i.rule === 'duplicate')));
+});
+
+console.log('나이스 출력 양식(학생부 항목별 조회)');
+function load(name) { return P.parseFile(new Uint8Array(fs.readFileSync(path.join(__dirname, '..', 'samples', name))), name, XLSX).sheets[0]; }
+const pc = load('학교생활기록부 창의적 체험활동_출력양식_예시.xlsx');
+t('쪽을 넘어간 동아리 글 이어 붙이기', () => {
+  const r = pc.records.find(x => x.num === '1' && x.grade === '1' && x.area === 'dongari');
+  assert(r.text.includes('변인의 통제가'), r.text);
+});
+t('희망분야 따로 보관', () => {
+  const r = pc.records.find(x => x.num === '1' && x.area === 'jinro');
+  assert.strictEqual(r.hope, '의료계열');
+  assert(r.text.startsWith('진로 탐색'));
+});
+t('학급·학년도 계산', () => {
+  const r = pc.records.find(x => x.num === '2' && x.grade === '1');
+  assert.strictEqual(r.cls, '3'); assert.strictEqual(r.curGrade, '2'); assert.strictEqual(r.year, '2025');
+});
+const ps = load('학교생활기록부 세부능력 및 특기사항_출력양식_예시.xlsx');
+t('세특 과목명으로 나누기', () => {
+  const subj = ps.records.map(x => x.subject);
+  assert.deepStrictEqual(subj, ['공통국어1·공통국어2', '통합사회1·통합사회2', '문학', '공통수학1·공통수학2']);
+  assert(ps.records[1].text.endsWith('태도를 보임.'));
+});
+const ph = load('학교생활기록부 행동특성 및 종합의견_출력양식_예시.xlsx');
+t('행특 쪽 넘김 이어 붙이기', () => {
+  const r = ph.records.find(x => x.num === '2' && x.grade === '1');
+  assert(r.text.endsWith('관심을 가짐.'), r.text);
+});
+t('2025학년도 행특은 500자 기준', () => {
+  const r = A.checkRecord({ text: '가'.repeat(400) + '.', area: 'haengteuk', year: '2025' }, {});
+  assert(!r.some(i => i.rule === 'limit'));
+  const r2 = A.checkRecord({ text: '가'.repeat(400) + '.', area: 'haengteuk', year: '2026' }, {});
+  assert(r2.some(i => i.rule === 'limit'));
 });
 
 console.log('\n' + pass + '개 통과' + (process.exitCode ? ', 실패 있음' : ''));
