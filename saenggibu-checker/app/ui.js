@@ -58,9 +58,11 @@
   // ---------- 사용자 구분 (교과 담당 / 담임 / 전체) ----------
   var ALL_AREA_IDS = R.AREAS.map(function (a) { return a.id; });
   var ALL_SEC_IDS = C.SECTIONS.map(function (x) { return x.id; });
+  // 관리자가 더한 구분은 고른 메뉴(roles)에만 보임
+  function customFor(r) { return C.SECTIONS.filter(function (x) { return x.custom && (x.roles || []).indexOf(r) >= 0; }).map(function (x) { return x.id; }); }
   var ROLES = {
-    subject: { areas: ['seteuk', 'gaein'], secs: ['s1', 's2', 's3', 's11'] },
-    homeroom: { areas: ALL_AREA_IDS.filter(function (a) { return a !== 'seteuk' && a !== 'gaein'; }), secs: ALL_SEC_IDS.filter(function (x) { return x !== 's11'; }) },
+    subject: { areas: ['seteuk', 'gaein'], secs: ['s1', 's2', 's3', 's11'].concat(customFor('subject')) },
+    homeroom: { areas: ALL_AREA_IDS.filter(function (a) { return a !== 'seteuk' && a !== 'gaein'; }), secs: ALL_SEC_IDS.filter(function (x) { var sec = C.SECTIONS.filter(function (y) { return y.id === x; })[0]; return x !== 's11' && (!sec.custom || customFor('homeroom').indexOf(x) >= 0); }) },
     all: { areas: ALL_AREA_IDS, secs: ALL_SEC_IDS }
   };
   function role() { return ROLES[state.role] || ROLES.all; }
@@ -677,4 +679,6 @@
     }
   }
   document.addEventListener('DOMContentLoaded', init);
+  // 관리자 메뉴(admin.js)가 새 기준을 받았을 때, 불러온 파일이 있으면 바로 새로 고치지 않도록
+  window.SGB_UI = { hasFiles: function () { return state.files.length + state.picked.length > 0; } };
 })();

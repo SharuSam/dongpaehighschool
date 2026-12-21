@@ -174,6 +174,7 @@
     }).map(function (it) { return it.id; });
   }
 
+  var REMOVED_RULES = {};
   // 선택한 항목으로 켤 규칙 계산 → 꺼야 할 규칙 목록
   function disabledRules(selectedIds) {
     var on = {}, all = {};
@@ -183,10 +184,12 @@
     });
     var off = {};
     Object.keys(all).forEach(function (r) { if (!on[r]) off[r] = true; });
+    // 관리자가 지운 항목에만 딸린 규칙(criteria.js가 채움)
+    Object.keys(REMOVED_RULES).forEach(function (r) { off[r] = true; });
     return off;
   }
 
-  var api = { SECTIONS: SECTIONS, ITEMS: ITEMS, PRESETS: PRESETS, STAR6: STAR6, RULE_NO: RULE_NO, presetIds: presetIds, disabledRules: disabledRules };
+  var api = { SECTIONS: SECTIONS, ITEMS: ITEMS, PRESETS: PRESETS, STAR6: STAR6, RULE_NO: RULE_NO, REMOVED_RULES: REMOVED_RULES, presetIds: presetIds, disabledRules: disabledRules };
   root.SGB_CHECKLIST = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
