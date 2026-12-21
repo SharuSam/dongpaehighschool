@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>생기부 점검 도우미</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap hw">
+    <div>
+      <h1>생기부 점검 도우미</h1>
+      <p class="sub">나이스에서 받은 엑셀을 <b>2026학년도 학교생활기록부 기재요령(고등학교)</b> 기준으로 점검합니다.</p>
+    </div>
+    <div class="badges">
+      <span class="badge safe" title="인터넷을 쓰지 않습니다. 파일은 이 PC 안에서만 읽습니다.">🔒 학생 정보는 이 PC 밖으로 나가지 않아요</span>
+      <button class="btn text" id="btnTheme" type="button" aria-label="화면 밝기 전환">🌓</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 1단계: 폴더 -->
+  <section class="card" id="step1">
+    <div class="step-h"><span class="num">1</span><h2>나이스 엑셀 파일을 폴더에 넣어 주세요</h2></div>
+    <div class="folder">
+      <div class="folder-path">
+        <span class="lbl">점검 폴더</span>
+        <code id="folderPath">폴더를 선택해 주세요</code>
+      </div>
+      <div class="actions">
+        <button class="btn tonal" id="btnOpenFolder" type="button">📂 폴더 열기</button>
+        <button class="btn outline" id="btnChangeFolder" type="button">폴더 바꾸기</button>
+        <button class="btn outline" id="btnReload" type="button">↻ 파일 다시 읽기</button>
+        <label class="btn outline" id="pickWrap" hidden>파일 고르기<input type="file" id="filePick" accept=".xlsx,.xls,.xlsm,.csv" multiple hidden></label>
+      </div>
+    </div>
+    <div id="dropZone" class="drop" hidden>엑셀 파일을 여기로 끌어다 놓아도 됩니다.</div>
+
+    <details class="guide" id="guide">
+      <summary>나이스에서 엑셀 파일 받는 방법</summary>
+      <ol>
+        <li><b>교과 세특</b> (교과 담당): [성적] → [성적처리] → [과목별세부능력및특기사항]에서 학년·학기·과목을 조회하고 <b>엑셀 저장</b>을 누릅니다.</li>
+        <li><b>학급 전체 항목</b> (담임): [학생부] → [학교생활기록부] → [학생부항목별조회]에서 학년·반과 항목(창의적 체험활동, 행동특성 및 종합의견, 독서활동, 봉사활동 등)을 골라 조회한 뒤 <b>엑셀 저장</b>을 누릅니다.</li>
+        <li>내려받은 파일을 위의 <b>점검 폴더</b>에 넣습니다. [📂 폴더 열기]를 누르면 바로 열립니다. 파일 이름은 바꾸지 않아도 됩니다.</li>
+        <li>여러 반, 여러 항목 파일을 한꺼번에 넣어도 됩니다. 아래 표에서 파일마다 어떤 영역으로 읽었는지 확인하고, 다르면 고쳐 주세요.</li>
+      </ol>
+      <p class="hint">엑셀 형식은 .xlsx, .xls, .csv를 읽을 수 있습니다. 첫 줄(또는 위쪽 몇 줄)에 '성명', '번호', '특기사항' 같은 제목이 있으면 열 순서가 달라도 읽습니다.</p>
+    </details>
+
+    <div id="fileTableWrap" class="tbl-wrap" hidden>
+      <table class="tbl" id="fileTable">
+        <thead><tr><th>파일</th><th>시트</th><th>읽은 영역</th><th>기록 수</th><th>상태</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p id="fileEmpty" class="empty">아직 읽은 파일이 없습니다.</p>
+  </section>
+
+  <!-- 2단계: 영역 -->
+  <section class="card" id="step2">
+    <div class="step-h"><span class="num">2</span><h2>점검할 영역을 고르세요</h2></div>
+    <div class="area-tools">
+      <button class="btn text" id="btnAllAreas" type="button">모두 선택</button>
+      <button class="btn text" id="btnNoAreas" type="button">모두 해제</button>
+      <button class="btn text" id="btnLoadedAreas" type="button">읽은 파일에 있는 영역만</button>
+    </div>
+    <div id="areaList" class="area-list"></div>
+
+    <details class="guide" id="settings">
+      <summary>학교 설정 (학교명·축제명 금지어, 예외 단어)</summary>
+      <div class="set-grid">
+        <label>학교 지정 금지어 <small>학교명, 학교 별칭, 축제명 등. 쉼표로 구분</small>
+          <textarea id="setBanned" rows="2" placeholder="예: 동패고, 동패고등학교, 동패제"></textarea></label>
+        <label>예외 단어 <small>지적하지 않을 표현. 쉼표로 구분</small>
+          <textarea id="setAllow" rows="2" placeholder="예: 파주교육지원청, 경기도교육청"></textarea></label>
+        <label class="row">같은 문장 반복 기준
+          <select id="setDupMin"><option value="2">2명 이상</option><option value="3" selected>3명 이상</option><option value="5">5명 이상</option><option value="0">점검 안 함</option></select></label>
+        <label class="row"><input type="checkbox" id="setStyle" checked> 표기 권고(종결 어미, 특수문자, 영문 등)도 보기</label>
+      </div>
+    </details>
+  </section>
+
+  <!-- 3단계: 분석 -->
+  <section class="card center" id="step3">
+    <button class="btn primary big" id="btnAnalyze" type="button" disabled>🔍 분석하기</button>
+    <p class="hint" id="analyzeHint">파일을 넣고 영역을 고르면 누를 수 있어요.</p>
+  </section>
+
+  <!-- 결과 -->
+  <section class="card" id="results" hidden>
+    <div class="res-head">
+      <h2>점검 결과</h2>
+      <div class="actions">
+        <button class="btn tonal" id="btnExport" type="button">📊 엑셀 보고서 저장</button>
+        <button class="btn outline" id="btnPrint" type="button">🖨 인쇄 / PDF</button>
+      </div>
+    </div>
+    <div class="summary" id="summary"></div>
+    <div class="filters">
+      <div class="seg" role="group" aria-label="보기 방식">
+        <button type="button" class="on" data-view="student">학생별</button>
+        <button type="button" data-view="rule">항목별</button>
+      </div>
+      <div class="chips" id="sevChips">
+        <button type="button" class="chip error on" data-sev="error">오류</button>
+        <button type="button" class="chip check on" data-sev="check">확인 필요</button>
+        <button type="button" class="chip style on" data-sev="style">표기 권고</button>
+      </div>
+      <select id="fArea" aria-label="영역"><option value="">모든 영역</option></select>
+      <input type="search" id="fSearch" placeholder="학생·과목·단어 찾기" aria-label="찾기">
+      <label class="chk"><input type="checkbox" id="fOnlyIssues" checked> 지적 있는 것만</label>
+    </div>
+    <div id="resList"></div>
+  </section>
+
+  <footer class="foot">
+    <p>점검 기준: <span id="ruleVersion"></span>. 자동 점검은 놓치거나 지나치게 잡을 수 있는 보조 도구입니다. '확인 필요'는 문맥을 보고 판단하고, 최종 판단은 기재요령 원문과 학교 학업성적관리규정을 따르세요.</p>
+    <p>글자 수는 나이스와 같은 방식(한글 3바이트, 영문·숫자·띄어쓰기·엔터 1바이트)으로 셉니다.</p>
+  </footer>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="rules.js"></script>
+<script src="parser.js"></script>
+<script src="analyzer.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

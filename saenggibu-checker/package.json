@@ -1,0 +1,61 @@
+{
+  "name": "saenggibu-checker",
+  "productName": "생기부점검도우미",
+  "version": "1.0.0",
+  "description": "나이스에서 받은 학교생활기록부 엑셀을 2026학년도 기재요령 기준으로 점검하는 PC 프로그램 (오프라인)",
+  "main": "electron/main.js",
+  "author": "동패고등학교",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run-tests.js",
+    "dist:win": "electron-builder --win nsis portable --x64",
+    "vendor": "node -e \"require('fs').copyFileSync(require.resolve('xlsx/dist/xlsx.full.min.js'),'app/vendor/xlsx.full.min.js')\"",
+    "dist:dir": "electron-builder --win dir --x64"
+  },
+  "build": {
+    "appId": "kr.hs.dongpae.saenggibu-checker",
+    "productName": "생기부점검도우미",
+    "artifactName": "${name}-${version}-${arch}-${target}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "app/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "signAndEditExecutable": true,
+      "icon": "build/icon.png",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "생기부 점검 도우미",
+      "artifactName": "${name}-setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${name}-portable-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0",
+    "xlsx": "0.18.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SharuSam/dongpaehighschool.git"
+  }
+}
