@@ -1,0 +1,40 @@
+name: 생기부 점검 도우미 빌드
+
+on:
+  workflow_dispatch:
+  # 깃허브 화면에서 릴리스를 만들면(태그 saenggibu-checker-v버전) 설치 파일을 만들어 그 릴리스에 올림
+  release:
+    types: [published]
+  pull_request:
+    paths: ['saenggibu-checker/**']
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: saenggibu-checker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npx electron-builder --win nsis portable --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saenggibu-checker-windows
+          path: |
+            saenggibu-checker/dist/*.exe
+      - name: 릴리스에 설치 파일 올리기 (태그로 실행했을 때만)
+        if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'saenggibu-checker-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 생기부 점검 도우미 ${{ github.ref_name }}
+          body_path: saenggibu-checker/RELEASE_NOTES.md
+          files: |
+            saenggibu-checker/dist/*.exe

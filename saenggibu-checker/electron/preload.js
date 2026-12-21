@@ -1,0 +1,15 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('sgbHost', {
+  readFolder: () => ipcRenderer.invoke('read-folder'),
+  openFolder: () => ipcRenderer.invoke('open-folder'),
+  chooseFolder: () => ipcRenderer.invoke('choose-folder'),
+  pickFiles: () => ipcRenderer.invoke('pick-files'),
+  readCmap: (name) => ipcRenderer.invoke('read-cmap', name),
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  setUpdateCheck: (on) => ipcRenderer.invoke('set-update-check', on),
+  appInfo: () => ipcRenderer.invoke('app-info'),
+  openSite: () => ipcRenderer.invoke('open-site'),
+  saveFile: (name, data) => ipcRenderer.invoke('save-file', name, data),
+  onFolderChanged: (cb) => ipcRenderer.on('folder-changed', () => cb())
+});
