@@ -4,14 +4,14 @@
   'use strict';
   var E = {
     id: 'dongpae',
-    appName: '생기부 점검 도우미',
+    appName: '생기부 돋보기',
     logo: 'school-logo.png',
     logoAlt: '동패고등학교 DONGPAE HIGH SCHOOL',
     logoWide: true,
     title: '동패고등학교',
-    subtitle: '2026학년도 생기부 점검 도우미',
+    subtitle: '2026학년도 생기부 돋보기 · 생기부 점검 도우미',
     footName: '동패고등학교',
-    footDesc: '생기부 점검 도우미 (교직원용)',
+    footDesc: '생기부 돋보기 · 생기부 점검 도우미 (교직원용)',
     maker: '동패고등학교 교사 주홍열(gabby74@goedu.kr)',
     bannedHint: '예: 동패고, 동패고등학교, 동패제',
     site: 'https://sharusam.github.io/dongpaehighschool/saenggibu-checker/',

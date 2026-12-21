@@ -37,7 +37,7 @@ jobs:
             -c.appId=kr.saenggibu-checker.national \
             -c.productName=SaenggibuCheckerNational \
             -c.directories.output=dist-national \
-            "-c.nsis.shortcutName=생기부 점검 도우미 (전국)" \
+            "-c.nsis.shortcutName=생기부 돋보기 (전국)" \
             '-c.nsis.artifactName=saenggibu-checker-national-setup-${version}.${ext}' \
             '-c.portable.artifactName=saenggibu-checker-national-portable-${version}.${ext}'
       # 안내 페이지가 버전 정보를 못 읽어도 바로 내려받을 수 있게 버전 없는 이름으로도 올림
@@ -60,7 +60,7 @@ jobs:
         if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'saenggibu-checker-v')
         uses: softprops/action-gh-release@v2
         with:
-          name: 생기부 점검 도우미 ${{ github.ref_name }}
+          name: 생기부 돋보기 ${{ github.ref_name }}
           body_path: saenggibu-checker/RELEASE_NOTES.md
           files: |
             saenggibu-checker/dist/*.exe

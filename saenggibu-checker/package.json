@@ -43,7 +43,7 @@
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "생기부 점검 도우미",
+      "shortcutName": "생기부 돋보기",
       "artifactName": "${name}-setup-${version}.${ext}"
     },
     "portable": {

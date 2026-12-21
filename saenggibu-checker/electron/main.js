@@ -166,7 +166,7 @@ function ensureFolder(dir) {
   if (!fs.existsSync(readme)) {
     fs.writeFileSync(readme, [
       '이 폴더에 나이스에서 내려받은 엑셀 파일(.xlsx, .xls)이나 PDF 파일을 넣은 뒤',
-      '생기부 점검 도우미에서 [파일 다시 읽기] → [분석하기]를 누르세요.',
+      '생기부 돋보기에서 [파일 다시 읽기] → [분석하기]를 누르세요.',
       '',
       '- 교과 세특: [성적] → [성적처리] → [과목별세부능력및특기사항] → 엑셀 저장',
       '- 학급 항목: [학생부] → [학교생활기록부] → [학생부항목별조회] → 항목 선택 → 엑셀 저장',
@@ -197,7 +197,7 @@ function watch(dir) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 900, minWidth: 900, minHeight: 600,
-    title: '생기부 점검 도우미',
+    title: EDITION.appName || '생기부 돋보기',
     backgroundColor: '#F2F3F5',
     icon: path.join(__dirname, '..', 'app', 'icon.png'),
     autoHideMenuBar: true,

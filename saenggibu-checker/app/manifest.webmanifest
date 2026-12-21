@@ -1,6 +1,6 @@
 {
-  "name": "생기부 점검 도우미",
-  "short_name": "생기부 점검",
+  "name": "생기부 돋보기",
+  "short_name": "생기부 돋보기",
   "lang": "ko",
   "description": "나이스 생기부 엑셀·PDF를 2026학년도 기재요령(고) 기준으로 브라우저 안에서 점검합니다.",
   "start_url": "./index.html",

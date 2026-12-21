@@ -4,13 +4,13 @@
   'use strict';
   var E = {
     id: 'national',
-    appName: '생기부 점검 도우미 (전국 고등학교용)',
+    appName: '생기부 돋보기 (전국 고등학교용)',
     logo: 'maker-logo.png',
-    logoAlt: '생기부 점검 도우미',
+    logoAlt: '생기부 돋보기',
     logoWide: false,
-    title: '생기부 점검 도우미',
-    subtitle: '2026학년도 고등학교 학교생활기록부 점검',
-    footName: '생기부 점검 도우미',
+    title: '생기부 돋보기',
+    subtitle: '2026학년도 고등학교 생기부 점검 도우미',
+    footName: '생기부 돋보기',
     footDesc: '전국 고등학교 교원용',
     maker: '동패고등학교 교사 주홍열(gabby74@goedu.kr)',
     bannedHint: '예: ○○고, ○○고등학교, ○○제(학교 축제명)',
