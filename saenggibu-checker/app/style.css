@@ -311,6 +311,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--primary)}
 /* 관리자 메뉴 */
 .top-btns{display:inline-flex;gap:8px;align-items:center}
 .round.alt{background:var(--primary);color:var(--on-primary)}
+.pill-o.sm{margin-top:0;padding:3px 10px;font-size:12px}
+.ver-chip{font-weight:700;margin-right:6px}
+.ver-chip.new{color:var(--tertiary)}
 .pill-o.ghost{background:transparent;border:1px solid #8a8a8a;color:var(--on-foot);margin-left:6px}
 .adm-box{width:min(980px,100%);height:min(92vh,100%)}
 .adm-hr{display:inline-flex;gap:8px;align-items:center}

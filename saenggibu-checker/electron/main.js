@@ -265,9 +265,10 @@ app.whenReady().then(() => {
     const p = path.join(__dirname, '..', 'app', 'vendor', 'cmaps', n + '.bcmap');
     try { return new Uint8Array(fs.readFileSync(p)); } catch (e) { return null; }
   });
-  ipcMain.handle('check-update', async () => {
+  ipcMain.handle('check-update', async (_e, force) => {
     const c = readConfig();
-    if (c.noUpdateCheck) return { off: true, current: app.getVersion() };
+    // [업데이트 확인] 단추(force)는 자동 확인을 꺼 둔 경우에도 확인함
+    if (c.noUpdateCheck && !force) return { off: true, current: app.getVersion() };
     return checkUpdate();
   });
   ipcMain.handle('set-update-check', async (_e, on) => { const c = readConfig(); c.noUpdateCheck = !on; writeConfig(c); return true; });
