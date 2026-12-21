@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var R = window.SGB_RULES, P = window.SGB_PARSER, A = window.SGB_ANALYZER, C = window.SGB_CHECKLIST, XLSX = window.XLSX;
-  var host = window.sgbHost || null; // Electron에서 제공 (폴더 고정, 파일 저장)
+  var host = window.sgbHost || null; // Electron에서 제공 (파일 저장, 업데이트)
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
 
@@ -179,21 +179,10 @@
     var recs = allRecords(), sel = selectedAreas();
     var n = recs.filter(function (r) { return sel.indexOf(r.area) >= 0; }).length;
     $('#btnAnalyze').disabled = !n;
-    $('#analyzeHint').textContent = n ? '선택한 영역에서 기록 ' + n + '건을 점검합니다.' : (recs.length ? '읽은 파일에 선택한 영역의 기록이 없습니다. 영역 선택을 확인해 주세요.' : '파일을 넣고 영역을 고르면 누를 수 있어요.');
+    $('#analyzeHint').textContent = n ? '선택한 영역에서 기록 ' + n + '건을 점검합니다.' : (recs.length ? '읽은 파일에 선택한 영역의 기록이 없습니다. 영역 선택을 확인해 주세요.' : '파일을 불러오고 영역을 고르면 누를 수 있어요.');
   }
 
-  // ---------- 폴더 (Electron / 브라우저) ----------
-  function readFromHost() {
-    if (!host) return Promise.resolve();
-    return host.readFolder().then(function (res) {
-      $('#folderPath').textContent = res.folder || '폴더를 선택해 주세요';
-      state.files = res.files || [];
-      ingest(allFiles());
-      if (res.skipped && res.skipped.length) toast('열려 있거나 읽을 수 없는 파일 ' + res.skipped.length + '개는 건너뛰었습니다.');
-      return res;
-    }).catch(function (e) { toast('폴더를 읽지 못했습니다: ' + (e && e.message || e)); });
-  }
-
+  // ---------- 파일 불러오기 (설치 프로그램·웹 버전 같은 방식) ----------
   function readBrowserFiles(fileList) {
     var arr = Array.prototype.slice.call(fileList).filter(function (f) { return /\.(xlsx|xls|xlsm|csv|pdf)$/i.test(f.name) && !/^~\$/.test(f.name); });
     return Promise.all(arr.map(function (f) {
@@ -201,42 +190,19 @@
     })).then(function (list) {
       var add = list.filter(Boolean), names = add.map(function (f) { return f.name; });
       state.files = state.files.filter(function (f) { return names.indexOf(f.name) < 0; }).concat(add);
-      $('#folderPath').textContent = '고른 파일 ' + state.files.length + '개 (브라우저에서 실행 중)';
-      ingest(allFiles());
+      names.forEach(function (n) { state.fileOff[n] = false; });
+      $('#folderPath').textContent = '불러온 파일 ' + state.files.length + '개';
+      return ingest(allFiles()).then(function () { if (add.length) toast('파일 ' + add.length + '개를 읽었습니다.'); });
     });
   }
 
   function setupFolderUi() {
-    if (host) {
-      $('#btnOpenFolder').addEventListener('click', function () { host.openFolder(); });
-      $('#btnChangeFolder').addEventListener('click', function () { host.chooseFolder().then(function (ok) { if (ok) readFromHost(); }); });
-      $('#btnReload').addEventListener('click', function () { readFromHost().then(function () { toast('파일을 다시 읽었습니다.'); }); });
-      if (host.pickFiles) {
-        $('#btnPick').hidden = false;
-        $('#btnPick').addEventListener('click', function () {
-          host.pickFiles().then(function (list) {
-            if (!list || !list.length) return;
-            var names = list.map(function (f) { return f.name; });
-            state.picked = state.picked.filter(function (f) { return names.indexOf(f.name) < 0; }).concat(list);
-            names.forEach(function (n) { state.fileOff[n] = false; });
-            ingest(allFiles()).then(function () { toast('고른 파일 ' + list.length + '개를 읽었습니다.'); });
-          });
-        });
-      }
-      readFromHost();
-      if (host.onFolderChanged) host.onFolderChanged(function () { readFromHost(); });
-    } else {
-      $('#btnOpenFolder').hidden = true; $('#btnChangeFolder').hidden = true;
-      $('#btnReload').textContent = '목록 비우기';
-      $('#btnReload').addEventListener('click', function () { state.files = []; state.picked = []; ingest([]); $('#folderPath').textContent = '파일을 골라 주세요'; });
-      $('#pickWrap').hidden = false; $('#dropZone').hidden = false;
-      $('#folderPath').textContent = '파일을 골라 주세요 (브라우저에서 실행 중)';
-      $('#filePick').addEventListener('change', function (e) { readBrowserFiles(e.target.files); e.target.value = ''; });
-      var dz = $('#dropZone');
-      ['dragover', 'dragenter'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('on'); }); });
-      ['dragleave', 'drop'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('on'); }); });
-      document.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) readBrowserFiles(e.dataTransfer.files); });
-    }
+    $('#btnReload').addEventListener('click', function () { state.files = []; state.picked = []; ingest([]); $('#folderPath').textContent = '아직 불러온 파일이 없습니다.'; });
+    $('#filePick').addEventListener('change', function (e) { readBrowserFiles(e.target.files); e.target.value = ''; });
+    var dz = $('#dropZone');
+    ['dragover', 'dragenter'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add('on'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove('on'); }); });
+    document.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) readBrowserFiles(e.dataTransfer.files); });
   }
 
   // ---------- 점검 항목 ----------
@@ -633,6 +599,13 @@
       document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark'); saveSettings();
     });
     if (!host) $('#guide').open = true;
+    // 웹 버전(안내 페이지에서 바로 실행): 설치 안내로 가는 단추와 '앱으로 설치'용 저장
+    if (!host && /^https?:$/.test(location.protocol)) {
+      $('#webTag').hidden = false;
+      $('#btnSite').hidden = false; $('#btnSite').textContent = '설치·사용 안내 페이지';
+      $('#btnSite').addEventListener('click', function () { location.href = '../'; });
+      if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
     // 새 버전 알림 (Electron에서만, 본체가 깃허브 릴리스 정보를 읽음)
     if (host && host.appInfo) {
       host.appInfo().then(function (info) {

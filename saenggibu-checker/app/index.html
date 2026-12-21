@@ -6,6 +6,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>생기부 점검 도우미</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#075A62">
+<link rel="icon" href="icon.png">
 </head>
 <body>
 <header class="top">
@@ -20,38 +23,34 @@
 <div class="band">
   <div class="wrap bw">
     <span class="badge safe" title="학생 파일은 이 PC 안에서만 읽습니다. 인터넷은 새 버전 확인에만 쓰며 설정에서 끌 수 있습니다.">🔒 학생 정보는 이 PC 밖으로 나가지 않아요</span>
-    <span class="band-r"><b>2026학년도</b> 학교생활기록부 기재요령(고등학교) 기준</span>
+    <span class="band-r"><span id="webTag" hidden>웹 버전 · 파일은 이 브라우저 안에서만 읽습니다 · </span><b>2026학년도</b> 학교생활기록부 기재요령(고등학교) 기준</span>
   </div>
 </div>
 
 <div id="updateBar" class="update-bar" hidden><div class="wrap ub"><span>🎉 <b>새 버전 <span id="upVer"></span></b>이 나왔습니다. (지금 <span id="upCur"></span>)</span><span class="ub-act"><button class="btn primary sm" id="btnUpInstall" type="button" hidden>지금 업데이트</button><span id="upProg" class="up-prog" hidden></span><button class="btn tonal sm" id="btnUpSite" type="button">설치 페이지 열기</button><button class="btn text sm" id="btnUpNotes" type="button">바뀐 내용</button><button class="btn text sm" id="btnUpClose" type="button" aria-label="닫기">✕</button></span></div><pre id="upNotes" class="wrap up-notes" hidden></pre></div>
 
 <main class="wrap">
-  <!-- 1단계: 폴더 -->
+  <!-- 1단계: 파일 불러오기 -->
   <section class="card" id="step1">
-    <div class="step-h"><span class="num">1</span><h2>나이스 엑셀·PDF 파일을 폴더에 넣거나 골라 주세요</h2></div>
+    <div class="step-h"><span class="num">1</span><h2>나이스 엑셀·PDF 파일을 불러와 주세요</h2></div>
     <div class="folder">
       <div class="folder-path">
-        <span class="lbl">점검 폴더</span>
-        <code id="folderPath">폴더를 선택해 주세요</code>
+        <label class="btn primary" id="pickWrap">📄 파일 불러오기<input type="file" id="filePick" accept=".xlsx,.xls,.xlsm,.csv,.pdf" multiple hidden></label>
+        <span class="muted" id="folderPath">아직 불러온 파일이 없습니다.</span>
       </div>
       <div class="actions">
-        <button class="btn tonal" id="btnOpenFolder" type="button">📂 폴더 열기</button>
-        <button class="btn outline" id="btnChangeFolder" type="button">폴더 바꾸기</button>
-        <button class="btn outline" id="btnReload" type="button">↻ 파일 다시 읽기</button>
-        <button class="btn tonal" id="btnPick" type="button" hidden>📄 파일 고르기</button>
-        <label class="btn outline" id="pickWrap" hidden>파일 고르기<input type="file" id="filePick" accept=".xlsx,.xls,.xlsm,.csv,.pdf" multiple hidden></label>
+        <button class="btn outline" id="btnReload" type="button">목록 비우기</button>
       </div>
     </div>
-    <div id="dropZone" class="drop" hidden>엑셀·PDF 파일을 여기로 끌어다 놓아도 됩니다.</div>
+    <div id="dropZone" class="drop">엑셀·PDF 파일을 여기로 끌어다 놓아도 됩니다. (여러 개를 한꺼번에 골라도 됩니다)</div>
 
     <details class="guide" id="guide">
       <summary>나이스에서 엑셀 파일 받는 방법</summary>
       <ol>
         <li><b>교과 세특</b> (교과 담당): [성적] → [성적처리] → [과목별세부능력및특기사항]에서 학년·학기·과목을 조회하고 <b>엑셀 저장</b>을 누릅니다.</li>
         <li><b>학급 전체 항목</b> (담임): [학생부] → [학교생활기록부] → [학생부항목별조회]에서 학년·반과 항목(창의적 체험활동, 행동특성 및 종합의견, 독서활동, 봉사활동 등)을 골라 조회한 뒤 <b>엑셀 저장</b>을 누릅니다.</li>
-        <li>내려받은 파일을 위의 <b>점검 폴더</b>에 넣습니다. [📂 폴더 열기]를 누르면 바로 열립니다. 파일 이름은 바꾸지 않아도 됩니다.</li>
-        <li>여러 반, 여러 항목 파일을 한꺼번에 넣어도 됩니다. 아래 표에서 파일마다 어떤 영역으로 읽었는지 확인하고, 다르면 고쳐 주세요.</li>
+        <li>위의 <b>[📄 파일 불러오기]</b>를 눌러 내려받은 파일을 고르거나, 파일을 이 화면으로 끌어다 놓습니다. 파일 이름은 바꾸지 않아도 됩니다.</li>
+        <li>여러 반, 여러 항목 파일을 한꺼번에 불러와도 됩니다. 아래 표에서 파일마다 어떤 영역으로 읽었는지 확인하고, 다르면 고쳐 주세요.</li>
       </ol>
       <p class="hint">PDF도 읽을 수 있습니다(나이스 출력물을 PDF로 저장한 파일). 다만 PDF는 줄바꿈 위치를 추정해서 읽으므로 글자 수가 몇 바이트 다를 수 있어 엑셀을 권장합니다. 스캔한 이미지 PDF는 읽지 못합니다. 엑셀 형식은 .xlsx, .xls, .csv를 읽을 수 있습니다. 첫 줄(또는 위쪽 몇 줄)에 '성명', '번호', '특기사항' 같은 제목이 있으면 열 순서가 달라도 읽습니다.</p>
     </details>

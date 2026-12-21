@@ -1,5 +1,5 @@
 // 생기부 점검 도우미 — Windows 프로그램 껍데기 (Electron)
-// 화면(학생 자료)은 인터넷을 쓰지 않으며, 지정 폴더의 엑셀·PDF 파일만 읽습니다.
+// 화면(학생 자료)은 인터넷을 쓰지 않으며, 사용자가 불러온 엑셀·PDF 파일만 읽습니다.
 // 인터넷은 새 버전 확인(깃허브 릴리스 정보 읽기) 한 가지에만 쓰고, 학생 자료는 보내지 않습니다.
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('electron');
@@ -172,7 +172,6 @@ function createWindow() {
   // 외부 페이지로 이동하거나 새 창을 여는 것을 막음
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  watch(currentFolder());
 }
 
 app.whenReady().then(() => {
@@ -182,7 +181,7 @@ app.whenReady().then(() => {
     cb({ cancel: !ok });
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: '파일', submenu: [{ label: '점검 폴더 열기', click: () => shell.openPath(currentFolder()) }, { type: 'separator' }, { role: 'quit', label: '끝내기' }] },
+    { label: '파일', submenu: [{ role: 'quit', label: '끝내기' }] },
     { label: '보기', submenu: [{ role: 'reload', label: '새로 고침' }, { role: 'zoomIn', label: '크게' }, { role: 'zoomOut', label: '작게' }, { role: 'resetZoom', label: '원래 크기' }, { role: 'togglefullscreen', label: '전체 화면' }] }
   ]));
 

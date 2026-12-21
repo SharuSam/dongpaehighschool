@@ -77,6 +77,9 @@ li{margin:4px 0}
 .faq details{border-top:1px solid var(--outline-v);padding:10px 0}
 .faq summary{cursor:pointer;font-weight:700}
 section{scroll-margin-top:64px}
+.run-web{display:block;text-decoration:none;border-radius:16px;padding:18px 22px;background:#E67600;color:#fff;font-weight:800;font-size:20px}
+.run-web small{display:block;font-weight:500;font-size:14px;opacity:.95;margin-top:2px}
+.run-web:hover{filter:brightness(1.05)}
 .big-dl{font-size:19px!important;padding:20px 22px!important}
 .safe{background:var(--ok-c);color:var(--on-ok-c);border-radius:14px;padding:12px 16px}
 details.rel{border-top:1px solid var(--outline-v);padding:10px 0}
@@ -110,6 +113,7 @@ footer a{color:#FFD2A3}
 <nav class="band" aria-label="바로 가기">
   <div class="bw wrap">
     <a class="seg on" href="#download">내려받기</a>
+    <a class="seg" href="app/">바로 실행</a>
     <a class="seg" href="#install">설치</a>
     <a class="seg" href="#fix">보호 메시지 해결</a>
     <a class="seg" href="#usage">사용 방법</a>
@@ -125,8 +129,11 @@ footer a{color:#FFD2A3}
 
   <section class="card" id="download">
     <div class="ver"><span class="muted">최신 버전</span> <b id="latestVer">확인 중…</b> <span class="muted" id="latestDate"></span></div>
+    <a class="run-web" href="app/"><span>▶ 설치 없이 바로 실행 (웹 버전)</span><small>내려받기·설치·보호 메시지 없이 이 브라우저에서 바로 엽니다. 학생 파일은 브라우저 안에서만 읽고 인터넷으로 보내지 않습니다.</small></a>
+    <p class="muted" style="margin:6px 0 14px">엣지·크롬 주소창 오른쪽의 <b>[앱 설치]</b> 아이콘(또는 [⋯] → [앱] → [이 사이트를 앱으로 설치])을 누르면 바탕화면 아이콘으로도 열 수 있습니다. 설치 프로그램과 웹 버전 모두 <b>[📄 파일 불러오기]</b>로 파일을 불러오거나 끌어다 놓아 씁니다.</p>
+    <h3 style="font-size:17px;margin:4px 0 10px">PC에 설치해서 쓰기</h3>
     <div class="dl" id="dlBox">
-      <a class="btn big-dl" id="dlSetup" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치하기 (권장)<small>받은 파일을 한 번 누르면 묻지 않고 끝까지 설치되고, 프로그램이 저절로 열립니다.</small></a>
+      <a class="btn" id="dlSetup" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치하기 (권장)<small>받은 파일을 한 번 누르면 묻지 않고 끝까지 설치되고, 프로그램이 저절로 열립니다.</small></a>
       <a class="btn alt" id="dlPortable" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치 없이 실행하는 파일<small>관리자 권한이 없을 때, USB에 넣어 쓸 때</small></a>
     </div>
     <p class="muted" id="dlNote">Windows 10·11용입니다. 파일은 깃허브 릴리스에서 내려받습니다.</p>
@@ -146,7 +153,7 @@ footer a{color:#FFD2A3}
 
   <section class="card" id="fix">
     <h3>설치할 때 보호 메시지가 뜨면</h3>
-    <p>이 프로그램은 학교에서 만든 무료 프로그램이라, 마이크로소프트에 돈을 내고 받는 <b>코드 서명 인증서</b>가 없습니다. 그래서 처음 받는 사람이 많지 않은 동안에는 Windows와 브라우저가 "잘 알려지지 않은 프로그램"이라고 한 번 더 묻습니다. 바이러스가 있다는 뜻이 아니며, 아래처럼 누르면 됩니다. 설치 파일은 깃허브가 직접 만들어 올리고, 이 페이지의 단추는 그 파일로만 연결됩니다.</p>
+    <p>이 프로그램은 학교에서 만든 무료 프로그램이라, 마이크로소프트에 돈을 내고 받는 <b>코드 서명 인증서</b>가 없습니다. 그래서 Windows와 브라우저가 "잘 알려지지 않은 프로그램"이라고 한 번 더 묻습니다. 바이러스가 있다는 뜻이 아니며, 아래처럼 누르면 됩니다. 설치 파일은 깃허브가 직접 만들어 올리고, 이 페이지의 단추는 그 파일로만 연결됩니다.</p>
     <div class="fix">
       <div class="step">
         <h4><span class="num">1</span>내려받을 때 (Edge·Chrome)</h4>
@@ -178,6 +185,7 @@ footer a{color:#FFD2A3}
       </div>
     </div>
     <div class="faq" style="margin-top:14px">
+      <details open><summary>매번 이 창이 떠요 → '차단 해제' 한 번이면 끝</summary><p>받은 exe 파일을 <b>오른쪽 클릭 → [속성]</b>을 열고, [일반] 탭 맨 아래 <b>보안: "이 파일은 다른 컴퓨터에서 가져왔으므로…"</b> 옆의 <b>[차단 해제]</b>에 체크한 뒤 [확인]을 누릅니다. 그 파일은 다음부터 보호 창 없이 바로 실행됩니다. 아예 창을 보고 싶지 않으면 위의 <b>설치 없이 바로 실행(웹 버전)</b>을 쓰세요.</p></details>
       <details><summary>[추가 정보]가 안 보이고 [확인]만 있어요 / "관리자가 차단했습니다"라고 나와요</summary><p>학교 PC 보안 정책(또는 백신)이 막은 경우입니다. 학교 정보 담당자에게 이 페이지 주소를 알려 허용을 요청하거나, <b>설치 없이 실행하는 파일</b>을 받아 써 보세요. 그래도 막히면 같은 정책 때문이므로 담당자 허용이 필요합니다.</p></details>
       <details><summary>백신(V3·알약 등)이 파일을 지웠어요</summary><p>서명 없는 새 프로그램을 백신이 미리 막는 경우가 있습니다. 백신의 '검역소/치료 기록'에서 파일을 복원하고 '예외'에 추가한 뒤 다시 실행하세요.</p></details>
       <details><summary>받은 파일을 못 찾겠어요</summary><p>키보드에서 <kbd>Ctrl</kbd>+<kbd>J</kbd>를 누르면 브라우저 내려받기 목록이 열립니다. 또는 파일 탐색기의 <code>다운로드</code> 폴더를 보세요.</p></details>
@@ -194,7 +202,7 @@ footer a{color:#FFD2A3}
           <li><b>담임 교사</b>: [학생부] → [학교생활기록부] → [학생부항목별조회] → 학년·반과 항목(세부능력 및 특기사항, 창의적 체험활동, 행동특성 및 종합의견 등) → 조회 → 엑셀 저장</li>
           <li>PDF로 저장한 출력물도 읽을 수 있지만, 글자 수가 정확한 엑셀을 권장합니다.</li>
         </ul></div>
-      <div class="step"><h4><span class="num">2</span>파일 넣기·고르기</h4>프로그램의 <b>[📂 폴더 열기]</b>로 열리는 <code>문서\생기부점검\나이스엑셀</code>에 파일을 넣거나, <b>[📄 파일 고르기]</b>로 다른 곳의 파일을 불러옵니다. 목록에서 점검할 파일에 체크합니다.</div>
+      <div class="step"><h4><span class="num">2</span>파일 불러오기</h4><b>[📄 파일 불러오기]</b>를 눌러 내려받은 엑셀·PDF를 고르거나(여러 개 한꺼번에 가능), 파일을 화면으로 끌어다 놓습니다. 목록에서 점검할 파일에 체크합니다.</div>
       <div class="step"><h4><span class="num">3</span>영역·학년·점검 항목 고르기</h4>점검할 영역과 기록 학년을 고르고, <b>점검 항목</b>(기재 길라잡이 현장점검 점검표 1~14, 79개)을 고릅니다. 묶음 단추: 전체 / 자동 점검 항목만 / 종합지원포털 필수 점검 6가지 / 자주 나타나는 오류 9가지.</div>
       <div class="step"><h4><span class="num">4</span>분석하고 원본에서 확인</h4><b>[🔍 분석하기]</b>를 누르면 학생별·항목별로 결과가 나옵니다. 지적마다 원본 위치(엑셀 시트·칸, PDF 쪽)가 나오고, <b>[원본에서 보기]</b>를 누르면 원본에서 해당 부분이 색칠되어 보입니다.</div>
       <div class="step"><h4><span class="num">5</span>직접 확인 목록</h4>엑셀만으로는 알 수 없는 항목(출결 사유, 수상 계획 대조, 정정대장 등)은 결과 위 <b>직접 확인 목록</b>에 나이스 메뉴와 함께 모입니다.</div>
