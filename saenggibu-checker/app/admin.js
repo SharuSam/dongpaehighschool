@@ -45,7 +45,8 @@
     $('#admLogout').hidden = !user;
     if (!admins.length) return renderFirst(body);
     if (!user) return renderLogin(body);
-    var tabs = [['basic', '기준 학년도'], ['areas', '점검 영역'], ['items', '점검 항목'], ['admins', '관리자 계정'], ['publish', '저장·공개']];
+    var tabs = [['basic', '기준 학년도'], ['areas', '점검 영역'], ['items', '점검 항목']].concat(K.isOwner(user) ? [['admins', '관리자 계정']] : []).concat([['publish', '저장·공개']]);
+    if (tab === 'admins' && !K.isOwner(user)) tab = 'basic';
     var html = '<div class="adm-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" class="rseg' + (tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     html += '<div class="adm-pane">' + ({ basic: paneBasic, areas: paneAreas, items: paneItems, admins: paneAdmins, publish: panePublish })[tab]() + '</div>';
     html += '<div class="adm-foot"><span class="muted" id="admDirty">' + (dirty ? '저장하지 않은 변경이 있습니다.' : '') + '</span><button type="button" class="btn primary" data-act="save">💾 저장하고 이 PC에 적용</button></div>';
@@ -56,9 +57,9 @@
   // ---------- 처음 관리자 만들기 / 로그인 ----------
   function renderFirst(body) {
     body.innerHTML = '<div class="adm-auth"><h3>처음 관리자 계정 만들기</h3>' +
-      '<p class="hint">아직 관리자가 없습니다. 처음 만든 계정이 관리자가 됩니다. 계정은 점검 기준 파일 안에 들어가, 공개하면 다른 PC에서도 같은 계정으로 들어갈 수 있습니다. 비밀번호는 바꿔서(PBKDF2) 저장하므로 원래 비밀번호는 어디에도 남지 않습니다.</p>' +
-      '<label>아이디 <input id="aId" autocomplete="username" placeholder="영문·숫자 3자 이상"></label>' +
-      '<label>이름 <input id="aName" placeholder="예: 교무부 홍길동"></label>' +
+      '<p class="hint">아직 관리자가 없습니다. 처음 관리자는 최고 관리자(' + esc(K.OWNER) + ') 계정으로만 만들 수 있고, 다른 관리자는 최고 관리자만 더할 수 있습니다. 계정은 점검 기준 파일 안에 들어가, 공개하면 다른 PC에서도 같은 계정으로 들어갈 수 있습니다. 비밀번호는 바꿔서(PBKDF2) 저장하므로 원래 비밀번호는 어디에도 남지 않습니다.</p>' +
+      '<label>아이디 (최고 관리자) <input id="aId" autocomplete="username" value="' + esc(K.OWNER) + '" readonly></label>' +
+      '<label>이름 <input id="aName" placeholder="예: 홍길동"></label>' +
       '<label>비밀번호 <input id="aPw" type="password" autocomplete="new-password" placeholder="8자 이상"></label>' +
       '<label>비밀번호 확인 <input id="aPw2" type="password" autocomplete="new-password"></label>' +
       '<p class="adm-err" id="aErr"></p><button type="button" class="btn primary" data-act="first">관리자 계정 만들기</button></div>';
@@ -163,11 +164,11 @@
   // ---------- 탭: 관리자 계정 ----------
   function paneAdmins() {
     var me = K.current();
-    var rows = work.admins.map(function (a) {
-      return '<tr><td>' + esc(a.id) + (a.id === me ? ' <span class="tag star">나</span>' : '') + '</td><td>' + esc(a.name) + '</td><td>' +
-        (a.id === me || work.admins.length <= 1 ? '' : '<button type="button" class="btn text sm danger" data-act="delAdmin" data-id="' + esc(a.id) + '">지우기</button>') + '</td></tr>';
+ var rows = work.admins.map(function (a) {
+      return '<tr><td>' + esc(a.id) + (K.isOwner(a.id) ? ' <span class="tag star">최고 관리자</span>' : '') + '</td><td>' + esc(a.name) + '</td><td>' +
+        (K.isOwner(a.id) ? '' : '<button type="button" class="btn text sm danger" data-act="delAdmin" data-id="' + esc(a.id) + '">지우기</button>') + '</td></tr>';
     }).join('');
-    return '<p class="hint">관리자는 점검 기준을 바꾸고 공개 파일을 만들 수 있습니다. 계정은 기준 파일에 들어가므로, 계정을 더하거나 지운 뒤 [저장·공개]까지 하면 모든 PC에 똑같이 적용됩니다.</p>' +
+    return '<p class="hint">이 화면은 최고 관리자(' + esc(me) + ')만 볼 수 있습니다. 관리자는 점검 기준을 바꾸고 공개 파일을 만들 수 있고, 관리자를 더하거나 지우는 일은 최고 관리자만 할 수 있습니다. 계정은 기준 파일에 들어가므로, 계정을 더하거나 지운 뒤 [저장·공개]까지 하면 모든 PC에 똑같이 적용됩니다.</p>' +
       '<div class="tbl-wrap"><table class="tbl small adm-tbl"><thead><tr><th>아이디</th><th>이름</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<h4>관리자 더하기</h4><div class="adm-grid"><label>아이디 <input id="nId" autocomplete="off" placeholder="영문·숫자 3자 이상"></label><label>이름 <input id="nName"></label>' +
       '<label>비밀번호 <input id="nPw" type="password" autocomplete="new-password" placeholder="8자 이상"></label><label>비밀번호 확인 <input id="nPw2" type="password" autocomplete="new-password"></label></div>' +
@@ -238,6 +239,7 @@
       markDirty(); render(); var ds = $$('#admBody details'); if (ds.length) { ds[ds.length - 1].open = true; ds[ds.length - 1].scrollIntoView({ block: 'start' }); }
       return;
     }
+    if ((act === 'addAdmin' || act === 'delAdmin') && !K.isOwner(K.current())) { toast('관리자 계정은 최고 관리자만 바꿀 수 있습니다.'); return; }
     if (act === 'addAdmin') {
       if ($('#nPw').value !== $('#nPw2').value) return err('비밀번호 확인이 다릅니다.');
       K.makeAdmin($('#nId').value, $('#nPw').value, $('#nName').value, work.admins).then(function (a) { work.admins.push(a); markDirty(); render(); toast(a.id + ' 관리자를 더했습니다. [저장하고 이 PC에 적용]을 눌러야 반영됩니다.'); }, function (e2) { err(e2.message); });
@@ -254,7 +256,9 @@
     if (act === 'openPublish') { if (host && host.openPublish) host.openPublish(); else window.open(K.PUBLISH_EDIT_URL, '_blank', 'noopener'); return; }
   }
   function save() {
-    if (!work.admins.length) { toast('관리자가 한 명 이상 있어야 합니다.'); return; }
+    if (!work.admins.some(function (a) { return K.isOwner(a.id); })) { toast('최고 관리자 계정이 있어야 합니다.'); return; }
+    // 최고 관리자가 아니면 계정 목록은 바꿀 수 없음(공개 기준·초안에 있던 그대로)
+    if (!K.isOwner(K.current())) { var orig = K.state.draft || K.state.published; work.admins = K.validAdmins(orig ? orig.admins : []); }
     work.by = K.current() || work.by;
     K.saveDraft(work); dirty = false; reloadKeep();
   }
@@ -277,7 +281,7 @@
       var o = null; try { o = JSON.parse(fr.result); } catch (x) { o = null; }
       if (!o) { toast('기준 파일을 읽지 못했습니다.'); return; }
       var c = K.clean(o);
-      if (!c.admins.some(function (a) { return a.id === K.current(); })) c.admins = work.admins; // 나를 잠그지 않도록 지금 계정 유지
+      c.admins = work.admins; // 관리자 계정은 가져오지 않고 지금 그대로 둠(최고 관리자만 관리)
       work = c; save();
     };
     fr.readAsText(f);

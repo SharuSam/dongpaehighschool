@@ -16,6 +16,8 @@
   var KEY = 'sgb-criteria';            // 이 PC 초안
   var RKEY = 'sgb-criteria-remote';    // 웹 버전이 받아 둔 공개 기준
   var SCHEMA = 1;
+  // 최고 관리자: 이 계정만 처음 관리자가 될 수 있고, 다른 관리자를 더하거나 지울 수 있음
+  var OWNER = 'gabby74@goedu.kr';
   // 관리자가 공개할 때 여는 깃허브 편집 화면 (저장소 쓰기 권한이 있어야 저장됨)
   var PUBLISH_PATH = 'saenggibu-checker/app/criteria.json';
   var PUBLISH_EDIT_URL = 'https://github.com/SharuSam/dongpaehighschool/edit/main/' + PUBLISH_PATH;
@@ -179,13 +181,17 @@
   }
   function makeAdmin(id, pw, name, list) {
     id = String(id || '').trim();
+    if (!(list || []).length && id !== OWNER) return Promise.reject(new Error('처음 관리자는 최고 관리자(' + OWNER + ') 계정으로만 만들 수 있습니다.'));
     if (!/^[A-Za-z0-9_.@-]{3,40}$/.test(id)) return Promise.reject(new Error('아이디는 영문·숫자 3~40자로 써 주세요.'));
     if (String(pw || '').length < 8) return Promise.reject(new Error('비밀번호는 8자 이상으로 써 주세요.'));
     if ((list || []).some(function (a) { return a.id === id; })) return Promise.reject(new Error('이미 있는 아이디입니다.'));
     var salt = hex(root.crypto.getRandomValues(new Uint8Array(16)));
     return derive(pw, salt).then(function (h) { return { id: id, name: str(name, 40), salt: salt, hash: h }; });
   }
-  function admins() { var o = api.active; return o && o.admins ? o.admins : []; }
+  // 최고 관리자가 들어 있지 않은 계정 목록은 믿지 않음(누가 파일을 고쳐 최고 관리자를 뺐을 때)
+  function validAdmins(list) { return (list || []).some(function (a) { return a.id === OWNER; }) ? list : []; }
+  function admins() { var o = api.active; return validAdmins(o && o.admins ? o.admins : []); }
+  function isOwner(id) { return String(id || '') === OWNER; }
   function check(list, id, pw) {
     var a = (list || []).filter(function (x) { return x.id === String(id || '').trim(); })[0];
     if (!a) return Promise.resolve(null);
@@ -216,6 +222,7 @@
   }
 
   var api = {
+    OWNER: OWNER, isOwner: isOwner, validAdmins: validAdmins,
     BASE: BASE, BASE_RULE_IDS: BASE_RULE_IDS, SCHEMA: SCHEMA, PUBLISH_PATH: PUBLISH_PATH, PUBLISH_EDIT_URL: PUBLISH_EDIT_URL,
     empty: empty, clean: clean, apply: apply, pick: pick, state: state, active: null,
     loadDraft: loadDraft, saveDraft: saveDraft, clearDraft: clearDraft, loadPublished: loadPublished, storeRemote: storeRemote,

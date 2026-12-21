@@ -40,6 +40,16 @@ jobs:
             "-c.nsis.shortcutName=생기부 점검 도우미 (전국)" \
             '-c.nsis.artifactName=saenggibu-checker-national-setup-${version}.${ext}' \
             '-c.portable.artifactName=saenggibu-checker-national-portable-${version}.${ext}'
+      # 안내 페이지가 버전 정보를 못 읽어도 바로 내려받을 수 있게 버전 없는 이름으로도 올림
+      # (앱의 자동 업데이트는 버전 붙은 이름만 고르므로 겹치지 않음)
+      - name: 고정 이름 사본 만들기
+        shell: bash
+        run: |
+          mkdir -p dist-fixed
+          for f in dist/*.exe dist-national/*.exe; do
+            b=$(basename "$f"); cp "$f" "dist-fixed/${b%-[0-9]*.[0-9]*.[0-9]*.exe}.exe"
+          done
+          ls dist-fixed
       - uses: actions/upload-artifact@v4
         with:
           name: saenggibu-checker-windows
@@ -55,3 +65,4 @@ jobs:
           files: |
             saenggibu-checker/dist/*.exe
             saenggibu-checker/dist-national/*.exe
+            saenggibu-checker/dist-fixed/*.exe

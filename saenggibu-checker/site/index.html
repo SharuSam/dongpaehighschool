@@ -134,8 +134,8 @@ footer a{color:#FFD2A3}
     <p class="muted" style="margin:6px 0 14px">엣지·크롬 주소창 오른쪽의 <b>[앱 설치]</b> 아이콘(또는 [⋯] → [앱] → [이 사이트를 앱으로 설치])을 누르면 바탕화면 아이콘으로도 열 수 있습니다. 설치 프로그램과 웹 버전 모두 <b>[📄 파일 불러오기]</b>로 파일을 불러오거나 끌어다 놓아 씁니다.</p>
     <h3 style="font-size:17px;margin:4px 0 10px">PC에 설치해서 쓰기</h3>
     <div class="dl" id="dlBox">
-      <a class="btn" id="dlSetup" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치하기 (권장)<small>받은 파일을 한 번 누르면 묻지 않고 끝까지 설치되고, 프로그램이 저절로 열립니다.</small></a>
-      <a class="btn alt" id="dlPortable" href="https://github.com/SharuSam/dongpaehighschool/releases">⬇ 설치 없이 실행하는 파일<small>관리자 권한이 없을 때, USB에 넣어 쓸 때</small></a>
+      <a class="btn" id="dlSetup" href="https://github.com/SharuSam/dongpaehighschool/releases/latest/download/saenggibu-checker-setup.exe">⬇ 설치하기 (권장)<small>받은 파일을 한 번 누르면 묻지 않고 끝까지 설치되고, 프로그램이 저절로 열립니다.</small></a>
+      <a class="btn alt" id="dlPortable" href="https://github.com/SharuSam/dongpaehighschool/releases/latest/download/saenggibu-checker-portable.exe">⬇ 설치 없이 실행하는 파일<small>관리자 권한이 없을 때, USB에 넣어 쓸 때</small></a>
     </div>
     <p class="muted" id="dlNote">Windows 10·11용입니다. 파일은 깃허브 릴리스에서 내려받습니다.</p>
     <div id="relList"></div>
@@ -252,6 +252,9 @@ footer a{color:#FFD2A3}
   var SETUP = new RegExp(E.setupAsset || 'setup'), PORT = new RegExp(E.portableAsset || 'portable');
   var REPO = 'SharuSam/dongpaehighschool', PREFIX = 'saenggibu-checker-v';
   function $(id) { return document.getElementById(id); }
+  // 버전 정보를 못 읽어도(학교 인터넷에서 깃허브 조회 한도 초과 등) 단추를 누르면 바로 내려받도록 고정 이름 파일로 연결
+  var LATEST = 'https://github.com/' + REPO + '/releases/latest/download/';
+  if (E.setupName) { $('dlSetup').href = LATEST + E.setupName + '.exe'; $('dlPortable').href = LATEST + E.setupName.replace('setup', 'portable') + '.exe'; }
   function cmp(a, b) {
     var x = a.split('.').map(Number), y = b.split('.').map(Number);
     for (var i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
@@ -267,7 +270,8 @@ footer a{color:#FFD2A3}
         .map(function (r) { r.ver = r.tag_name.slice(PREFIX.length); return r; })
         .sort(function (a, b) { return cmp(b.ver, a.ver); });
       if (!list.length) { $('latestVer').textContent = '준비 중'; $('dlNote').textContent = '아직 공개된 설치 파일이 없습니다. 곧 올라옵니다.'; return; }
-      var r = list[0];
+      // 설치 파일이 이미 올라온 가장 새 버전 (새 릴리스는 빌드되는 10분쯤 동안 파일이 없음)
+      var r = list.filter(function (x) { return (x.assets || []).some(function (a) { return SETUP.test(a.name); }); })[0] || list[0];
       $('latestVer').textContent = r.ver;
       $('latestDate').textContent = fmtDate(r.published_at) + ' 공개';
       (r.assets || []).forEach(function (a) {
@@ -285,7 +289,7 @@ footer a{color:#FFD2A3}
         d.appendChild(s); d.appendChild(p); box.appendChild(d);
       });
     })
-    .catch(function () { $('latestVer').textContent = '확인하지 못함'; $('dlNote').textContent = '버전 정보를 불러오지 못했습니다. 단추를 누르면 깃허브 릴리스 목록으로 이동합니다.'; });
+    .catch(function () { $('latestVer').textContent = '확인하지 못함'; $('dlNote').textContent = '버전 정보를 불러오지 못했지만, 단추를 누르면 최신 설치 파일을 바로 내려받습니다.'; });
 })();
 </script>
 </body>
