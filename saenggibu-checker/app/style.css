@@ -300,3 +300,4 @@ mark.style{background:#C7E7FF;box-shadow:inset 0 -2px 0 var(--info)}
 
 main.wrap{padding-top:16px}
 input[type=checkbox],input[type=radio]{accent-color:var(--primary)}
+.site-foot .devnote{margin-top:4px;color:#C9CFCF;font-size:12.5px;max-width:880px}
