@@ -1,10 +1,10 @@
 // 생기부 점검 도우미 웹 버전: 프로그램 파일만 저장해 두어 인터넷이 끊겨도 열리게 합니다.
 // 학생 파일은 여기에 저장하지 않습니다(브라우저 메모리에서만 읽음).
 'use strict';
-var CACHE = 'sgb-web-1.4.1';
+var CACHE = 'sgb-web-1.4.2';
 var FILES = ['./', './index.html', './style.css', './rules.js', './checklist.js', './criteria.js', './criteria.json', './parser.js', './analyzer.js', './pdfreader.js', './ui.js', './admin.js', './edition.js',
-  './vendor/xlsx.full.min.js', './vendor/pdf.min.js', './vendor/pdf.worker.min.js', './school-logo.png', './icon.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
-self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
+  './vendor/xlsx.full.min.js', './vendor/pdf.min.js', './vendor/pdf.worker.min.js', './school-logo.png', './maker-logo.png', './icon.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
+self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return Promise.all(FILES.map(function (f) { return c.add(f).catch(function () {}); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });

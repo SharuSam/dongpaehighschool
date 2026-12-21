@@ -5,7 +5,7 @@
   var E = {
     id: 'national',
     appName: '생기부 점검 도우미 (전국 고등학교용)',
-    logo: 'icon-192.png',
+    logo: 'maker-logo.png',
     logoAlt: '생기부 점검 도우미',
     logoWide: false,
     title: '생기부 점검 도우미',
