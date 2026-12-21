@@ -79,16 +79,29 @@ t('특수문자가 든 찾을 단어도 안전하게 찾음', () => {
 });
 
 console.log('관리자 계정');
+t('처음 관리자는 최고 관리자 계정만', async () => {
+  await assert.rejects(K.makeAdmin('admin01', 'secret-pass-1', '관리자', []));
+  const o = await K.makeAdmin(K.OWNER, 'secret-pass-1', '최고', []);
+  assert.strictEqual(o.id, 'gabby74@goedu.kr');
+});
 t('계정 만들기·로그인 (비밀번호는 저장되지 않음)', async () => {
-  const a = await K.makeAdmin('admin01', 'secret-pass-1', '관리자');
+  const o = await K.makeAdmin(K.OWNER, 'owner-pass-1', '최고', []);
+  const a = await K.makeAdmin('admin01', 'secret-pass-1', '관리자', [o]);
   assert(!JSON.stringify(a).includes('secret-pass-1'));
   assert(/^[0-9a-f]{64}$/.test(a.hash));
-  const list = K.clean({ admins: [a] }).admins;
+  const list = K.clean({ admins: [o, a] }).admins;
   assert(await K.check(list, 'admin01', 'secret-pass-1'));
   assert(!(await K.check(list, 'admin01', 'wrong-pass')));
   await assert.rejects(K.makeAdmin('admin01', 'another-pass', '', list));
-  await assert.rejects(K.makeAdmin('ab', 'secret-pass-1'));
-  await assert.rejects(K.makeAdmin('admin02', 'short'));
+  await assert.rejects(K.makeAdmin('ab', 'secret-pass-1', '', list));
+  await assert.rejects(K.makeAdmin('admin02', 'short', '', list));
+});
+t('최고 관리자가 빠진 계정 목록은 믿지 않음', async () => {
+  const a = await K.makeAdmin(K.OWNER, 'owner-pass-1', '', []);
+  const b = Object.assign({}, a, { id: 'someone' });
+  assert.strictEqual(K.validAdmins([b]).length, 0);
+  assert.strictEqual(K.validAdmins([a, b]).length, 2);
+  assert(K.isOwner('gabby74@goedu.kr') && !K.isOwner('someone'));
 });
 
 console.log('공개 기준 받기');
