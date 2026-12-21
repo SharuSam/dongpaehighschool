@@ -217,3 +217,50 @@ mark.style{background:#C7E7FF;box-shadow:inset 0 -2px 0 var(--info)}
   .rec{break-inside:avoid}
   .txt{background:#fff;border:1px solid #ccc}
 }
+
+/* 점검 항목 (v1.2) */
+.preset-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.item-list{display:flex;flex-direction:column;gap:8px}
+.isec{border:1px solid var(--outline-v);border-radius:14px;padding:8px 14px;background:var(--s1)}
+.isec summary{cursor:pointer;display:flex;align-items:center;gap:8px}
+.isec ul{list-style:none;margin:8px 0 2px;padding:0;display:flex;flex-direction:column;gap:4px}
+.isec li label{display:grid;grid-template-columns:auto 72px 1fr auto auto;gap:8px;align-items:center;padding:4px 6px;border-radius:8px;cursor:pointer}
+.isec li label:hover{background:var(--s2)}
+.ino{display:inline-block;font-size:12px;font-weight:800;color:var(--primary);margin-right:6px;white-space:nowrap}
+.iref{font-size:12px;color:var(--on-sv);white-space:nowrap}
+.mode{font-size:11px;font-weight:800;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.mode.auto{background:var(--ok-c);color:var(--on-ok-c)}
+.mode.part{background:var(--info-c);color:var(--on-info-c)}
+.mode.manual{background:var(--s3, #ddd);color:var(--on-sv)}
+.tag{font-size:11px;font-weight:800;margin-left:6px;padding:0 6px;border-radius:6px;border:1px solid currentColor}
+.tag.star{color:var(--primary)}
+.tag.err9{color:var(--error)}
+.manual-box{margin:12px 0}
+.mlist{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
+.mlist li{display:flex;gap:10px}
+.mlist .box{font-size:18px;line-height:1.2}
+.mlist p{margin:2px 0 0;font-size:13px;color:var(--on-sv)}
+@media (max-width:700px){.isec li label{grid-template-columns:auto 1fr;}.isec .ino,.isec .iref{display:none}}
+
+/* 파일 고르기·원본 보기 (v1.2) */
+.tbl th.chk,.tbl td.chk{width:34px;text-align:center}
+.tbl tr.off td:not(.chk){opacity:.45;text-decoration:line-through}
+.ftype{font-size:11px;font-weight:800;padding:1px 6px;border-radius:6px}
+.ftype.xls{background:var(--ok-c);color:var(--on-ok-c)}
+.ftype.pdf{background:var(--error-c);color:var(--on-error-c)}
+.src .loc{font-weight:700}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:24px}
+.modal[hidden]{display:none}
+.modal-box{background:var(--surface);color:var(--on-surface);border-radius:20px;width:min(1200px,100%);max-height:100%;display:flex;flex-direction:column;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.modal-h{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.src-body{overflow:auto;flex:1;border:1px solid var(--outline-v);border-radius:12px;background:var(--lowest)}
+.tbl.sheet{font-size:12px;border-collapse:collapse}
+.tbl.sheet th{background:var(--s2);position:sticky;top:0;font-weight:700;color:var(--on-sv)}
+.tbl.sheet tbody th{position:static;width:36px;text-align:center}
+.tbl.sheet td{border:1px solid var(--outline-v);vertical-align:top;white-space:pre-wrap;max-width:520px;padding:4px 6px}
+.tbl.sheet tr.hdr td{background:var(--s3);font-weight:700}
+.tbl.sheet td.hitrow{background:rgba(255,230,0,.12)}
+.tbl.sheet td.hit{background:rgba(255,230,0,.35);outline:2px solid #E6A700;outline-offset:-2px}
+.pdfpage{padding:8px;text-align:center}
+.pdfpage canvas{max-width:100%;box-shadow:0 1px 6px rgba(0,0,0,.25);background:#fff}
+@media print{.modal{display:none!important}}

@@ -102,4 +102,80 @@ t('2025학년도 행특은 500자 기준', () => {
   assert(r2.some(i => i.rule === 'limit'));
 });
 
-console.log('\n' + pass + '개 통과' + (process.exitCode ? ', 실패 있음' : ''));
+console.log('점검표 항목 (v1.2)');
+const C = require('../app/checklist.js');
+function an(recs, opt) { return A.analyze(recs.map(r => Object.assign({ cls: '1', grade: '2' }, r)), opt || {}); }
+function ids(res) { return [].concat(...res.records.map(r => r.issues.map(i => i.rule))); }
+t('셀프 학생부(1인칭·습니다체)', () => assert(rules('저는 이 활동으로 진로가 확고해졌습니다.', 'jinro').includes('self-write')));
+t('소리가 나는 원리는 오탐 없음', () => assert(!rules('스피커에서 소리가 나는 원리를 설명함.', 'seteuk').includes('self-write')));
+t('AI 흔적', () => assert(rules('**탐구 역량** 자료를 분석함.', 'seteuk').includes('ai-trace')));
+t('위아래는 오탐 없음', () => assert(!rules('위아래는 밀도를 나타내도록 배치함.', 'seteuk').includes('ai-trace')));
+t('자율탐구 실적', () => assert(rules('4명이 모둠을 이루어 탐구 보고서를 작성함.', 'jayul').includes('research-meta')));
+t('특별교육·심리치료', () => assert(rules('특별교육을 이수함.', 'haengteuk').includes('sv-edu')));
+t('외국학교명', () => assert(rules('미국 소재 OO고등학교에서 수학함.', 'hakjeok').includes('abroad-school')));
+t('기부', () => assert(rules('모은 성금을 전달함.', 'jayul').includes('donation')));
+t('청소년단체 2026 오류', () => { const r = A.checkRecord({ text: '걸스카우트 단원으로 활동함.', area: 'dongari', year: '2026' }, {}); assert.strictEqual(r.find(i => i.rule === 'youth-org').sev, 'error'); });
+t('청소년단체 2025 확인', () => { const r = A.checkRecord({ text: '걸스카우트 단원으로 활동함.', area: 'dongari', year: '2025' }, {}); assert.strictEqual(r.find(i => i.rule === 'youth-org').sev, 'check'); });
+t('특이사항 없음', () => assert(rules('특이사항 없음.', 'seteuk').includes('no-remark')));
+t('장기결석으로 특이사항 없음은 통과', () => assert(!rules('장기결석으로 특이사항 없음.', 'seteuk').includes('no-remark')));
+t('0시간 사유', () => assert(rules('', 'dongari', { hours: '0' }).includes('zero-hours')));
+t('희망분야 비어 있음', () => assert(rules('진로 탐색 활동에 성실히 참여함.', 'jinro', { hopeRow: true, hope: '' }).includes('hope-empty')));
+t('나열식', () => assert(rules('독서 캠페인에 참여함. 환경 정화 활동에 참여함. 학급 회의에 참여함. 진로 특강에 참여함. 체육 행사에 참가함.', 'jayul').includes('list-only')));
+t('개인별 세특 범위', () => assert(rules('수학 문제 풀이에 뛰어남.', 'gaein').includes('gaein-scope')));
+t('수여기관', () => assert(rules('교과우수상(수학)', 'susang', { org: '동패고등학교' }).includes('susang-org')));
+t('교과우수상 참가인원', () => assert(rules('교과우수상(수학)', 'susang', { org: 'OO고등학교장', target: '2학년(250명)' }).includes('susang-subject')));
+t('단체수상', () => assert(rules('체육대회 응원상', 'susang').includes('susang-group')));
+t('다른 학생 이름', () => assert(ids(an([{ num: '1', name: '김하늘', area: 'haengteuk', text: '친구 이바다와 함께 실험을 설계함.' }, { num: '2', name: '이바다', area: 'haengteuk', text: '성실함.' }])).includes('other-name')));
+t('영역 간 같은 문장', () => assert(ids(an([
+  { num: '1', area: 'jinro', text: '생명공학 연구원의 역할을 조사하여 발표하며 진로 목표를 구체화함.' },
+  { num: '1', area: 'dongari', text: '생명공학 연구원의 역할을 조사하여 발표하며 진로 목표를 구체화함.' }])).includes('cross-dup')));
+t('같은 책 중복', () => assert(ids(an([
+  { num: '1', grade: '1', curGrade: '2', area: 'dokseo', subject: '국어', text: '데미안(헤르만 헤세)' },
+  { num: '1', grade: '2', curGrade: '2', area: 'dokseo', subject: '문학', text: '데미안(헤르만 헤세), 코스모스(칼 세이건)' }])).includes('dokseo-dup')));
+t('항목 끄면 규칙 결과 빠짐', () => {
+  const off = C.disabledRules(C.presetIds('all').filter(id => id !== '3-1'));
+  assert(off['self-write'] && !off['contest']);
+  assert(!ids(an([{ num: '1', area: 'jinro', text: '저는 진로를 정했습니다.' }], { disabled: off })).includes('self-write'));
+});
+t('여러 항목에 걸친 규칙은 하나라도 켜면 실행', () => {
+  const off = C.disabledRules(['10-4']);
+  assert(!off['org'] && off['brand']);
+});
+t('모든 규칙이 점검표 항목에 연결됨', () => {
+  const linked = new Set(C.ITEMS.flatMap(i => i.rules));
+  const missing = require('../app/rules.js').RULES.map(r => r.id).filter(id => !linked.has(id));
+  assert.deepStrictEqual(missing, []);
+});
+
+// PDF (비동기)
+async function pdfTests() {
+  console.log('PDF 읽기');
+  const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+  const PDF = require('../app/pdfreader.js');
+  const cMapUrl = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'cmaps') + '/';
+  const load = async f => (await PDF.parsePdf(new Uint8Array(fs.readFileSync(path.join(__dirname, '..', 'samples', f))), f, pdfjs, { cMapUrl })).sheets[0];
+  const tbl = await load('창의적 체험활동_PDF_예시.pdf');
+  t('PDF 표 양식: 학생·영역 나누기', () => {
+    const keys = tbl.records.map(r => r.num + r.name + ':' + r.area).join(',');
+    assert.strictEqual(keys, '1가나다:jayul,1가나다:dongari,1가나다:jinro,2라마바:jayul,2라마바:dongari,2라마바:jinro');
+  });
+  t('PDF 표 양식: 쪽·학급·희망분야', () => {
+    const r = tbl.records.find(x => x.num === '1' && x.area === 'jinro');
+    assert.strictEqual(r.hope, '의료계열'); assert.strictEqual(r.cls, '3'); assert.strictEqual(r.page, 1); assert.strictEqual(r.year, '2026');
+    assert(r.text.endsWith('되고 싶습니다.'), r.text);
+  });
+  const ind = await load('학교생활기록부_개인_PDF_예시.pdf');
+  t('PDF 개인 학생부: 영역 제목으로 나누기', () => {
+    const keys = ind.records.map(r => r.area + (r.subject ? '/' + r.subject : '')).join(',');
+    assert.strictEqual(keys, 'jayul,dongari,jinro,seteuk/문학,seteuk/수학Ⅰ,haengteuk');
+    assert.strictEqual(ind.records[0].name, '사아자');
+    assert.strictEqual(ind.records[2].hope, '공학계열');
+  });
+  t('PDF 개인 학생부: 금지어 찾기', () => {
+    const out = A.analyze(ind.records, {});
+    const ids = [].concat(...out.records.map(r => r.issues.map(i => i.rule)));
+    assert(ids.includes('mock') && ids.includes('lecturer'), ids.join(','));
+  });
+}
+
+pdfTests().catch(e => { console.error(e); process.exitCode = 1; }).then(() => console.log('\n' + pass + '개 통과' + (process.exitCode ? ', 실패 있음' : '')));

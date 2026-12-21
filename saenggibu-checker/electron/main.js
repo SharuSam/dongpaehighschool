@@ -7,7 +7,7 @@ const fs = require('fs');
 
 const CONFIG = () => path.join(app.getPath('userData'), 'config.json');
 const README_NAME = '여기에 나이스 엑셀 파일을 넣으세요.txt';
-const EXT = /\.(xlsx|xls|xlsm|csv)$/i;
+const EXT = /\.(xlsx|xls|xlsm|csv|pdf)$/i;
 let win = null;
 // 자동 업데이트·백그라운드 통신 끄기 (학생 정보 보호를 위해 인터넷을 쓰지 않음)
 app.commandLine.appendSwitch('disable-component-update');
@@ -29,7 +29,7 @@ function ensureFolder(dir) {
   const readme = path.join(dir, README_NAME);
   if (!fs.existsSync(readme)) {
     fs.writeFileSync(readme, [
-      '이 폴더에 나이스에서 내려받은 엑셀 파일(.xlsx, .xls)을 넣은 뒤',
+      '이 폴더에 나이스에서 내려받은 엑셀 파일(.xlsx, .xls)이나 PDF 파일을 넣은 뒤',
       '생기부 점검 도우미에서 [파일 다시 읽기] → [분석하기]를 누르세요.',
       '',
       '- 교과 세특: [성적] → [성적처리] → [과목별세부능력및특기사항] → 엑셀 저장',
@@ -105,6 +105,29 @@ app.whenReady().then(() => {
     }
     files.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     return { folder: dir, files, skipped };
+  });
+  // 폴더 밖 파일을 골라 점검 (여러 개)
+  ipcMain.handle('pick-files', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: '점검할 파일 고르기', defaultPath: currentFolder(), properties: ['openFile', 'multiSelections'],
+      filters: [{ name: '나이스 엑셀·PDF', extensions: ['xlsx', 'xls', 'xlsm', 'csv', 'pdf'] }]
+    });
+    if (r.canceled) return [];
+    const out = [];
+    for (const p of r.filePaths) {
+      try {
+        const st = fs.statSync(p);
+        if (st.isFile() && st.size <= 50 * 1024 * 1024) out.push({ name: path.basename(p), data: new Uint8Array(fs.readFileSync(p)) });
+      } catch (e) { /* 건너뜀 */ }
+    }
+    return out;
+  });
+  // PDF 한글 글꼴 정보(CMap): 앱 안의 파일만 읽음
+  ipcMain.handle('read-cmap', async (_e, name) => {
+    const n = String(name || '');
+    if (!/^[A-Za-z0-9_.\-]+$/.test(n)) return null;
+    const p = path.join(__dirname, '..', 'app', 'vendor', 'cmaps', n + '.bcmap');
+    try { return new Uint8Array(fs.readFileSync(p)); } catch (e) { return null; }
   });
   ipcMain.handle('open-folder', async () => { await shell.openPath(currentFolder()); return true; });
   ipcMain.handle('choose-folder', async () => {

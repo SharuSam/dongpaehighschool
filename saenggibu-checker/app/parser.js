@@ -33,7 +33,8 @@
     ['club', /동아리명|부서명|클럽명/],
     ['place', /장소|주관기관/],
     ['date', /^일자|기간|연월일/],
-    ['org', /수여기관|발급기관/]
+    ['org', /수여기관|발급기관/],
+    ['target', /참가대상|참가인원/]
   ];
   // 서술 내용이 들어 있을 만한 열 (앞쪽일수록 우선)
   var TEXT_TESTS = [
@@ -115,7 +116,8 @@
     });
   }
 
-  function parseSheet(rows, sheetName, fileName) {
+  function parseSheet(rows, sheetName, fileName, opts) {
+    opts = opts || {};
     var out = { sheet: sheetName, headerRow: -1, header: [], roles: {}, textCol: -1, area: '', areaSource: '', records: [], note: '' };
     var h = findHeader(rows);
     if (h < 0) { out.note = '제목 행(성명, 번호, 특기사항 등)을 찾지 못했습니다.'; return out; }
@@ -188,8 +190,15 @@
     }
     var ff = { year: '', grade: '', semester: '', cls: '', num: '', name: '', sid: '' };
     var sameArea = function (r1, r0) { return !r1.areaCell || r1.areaCell === r0.areaCell; };
-    var append = function (target, txt, brk) {
+    var append = function (target, txt, brk, row) {
+      target.rowEnd = r2 + 1;
+      if (row && row._page && target.pageEnd !== row._page) target.pageEnd = row._page;
       if (!target.text) target.text = txt.replace(/^\s+/, '');
+      else if (opts.softWrap) {
+        // PDF: 칸 끝까지 차서 넘어간 줄은 붙이고, 실제 줄바꿈만 엔터로
+        target.text += (row && row._hard ? '\n' : (/[.,)]$/.test(target.text) ? ' ' : '')) + txt.replace(/^\s+/, '');
+        target.joined = true;
+      }
       else target.text += (brk ? '' : '\n') + txt;
       if (brk) target.joined = true;
     };
@@ -211,15 +220,16 @@
       var rec = {
         year: get('year'), grade: get('grade'), semester: get('semester'), cls: get('cls'), num: get('num'),
         name: get('name'), sid: get('sid'), subject: get('subject'), areaCell: get('area'), status: get('status'),
-        hours: get('hours'), club: get('club'), place: get('place'), date: get('date'), gifted: get('gifted'), hope: ''
+        hours: get('hours'), club: get('club'), place: get('place'), date: get('date'), gifted: get('gifted'), org: get('org'), target: get('target'), hope: ''
       };
       var cn = get('clsnum');
       if (cn) { var m = cn.split(/[\/\-]/); rec.cls = rec.cls || num0((m[0] || '').trim()); rec.num = rec.num || num0((m[1] || '').trim()); }
       // 번호 칸에 '<체육·예술 / 과학탐구실험>' 같은 구분 제목만 있는 줄
       if (rec.num && !/^\d+$/.test(rec.num) && !textTrim) continue;
       // 진로활동 '희망분야' 줄: 희망 분야는 따로 보관하고 본문은 다음 줄부터
-      if (key(text) === '희망분야') {
-        rec.hope = row.slice(textCol + 1).map(clean).filter(function (c) { return c.trim(); }).join(' ').trim();
+      if (/^희망분야/.test(key(text)) && key(text).length < 40) {
+        rec.hopeRow = true;
+        rec.hope = (text.replace(/^\s*희망\s*분야\s*[:：]?/, '') + ' ' + row.slice(textCol + 1).map(clean).filter(function (c) { return c.trim(); }).join(' ')).trim();
         text = ''; textTrim = '';
       }
       var hasKey = !!(rec.num || rec.name || rec.sid);
@@ -228,13 +238,14 @@
 
       // 이어지는 줄 처리 (같은 칸 내용이 줄이나 쪽을 넘어간 경우)
       if (last && textTrim && (noKeys || (sameStu && !rec.grade && !rec.subject && !rec.areaCell))) {
-        append(last, text, pageBreak); pageBreak = false; continue;
+        append(last, text, pageBreak, row); pageBreak = false; continue;
       }
       var sameAll = sameStu && rec.grade === last.grade && rec.areaCell === last.areaCell && rec.subject === last.subject && rec.grade !== '' ;
       if (last && sameStu && (sameAll || (pageBreak && (!rec.grade || rec.grade === last.grade) && sameArea(rec, last) && (!rec.subject || rec.subject === last.subject)))) {
         // 같은 학생·학년·영역이 다시 찍힌 줄(쪽 넘김 또는 병합 칸) → 앞 기록에 이어 붙임
-        if (textTrim) { append(last, text, pageBreak); pageBreak = false; }
+        if (textTrim) { append(last, text, pageBreak, row); pageBreak = false; }
         if (rec.hope) last.hope = rec.hope;
+        if (rec.hopeRow) last.hopeRow = true;
         continue;
       }
       if (!hasKey && !textTrim && !rec.grade && !rec.areaCell && !rec.hope) continue;
@@ -256,6 +267,9 @@
       rec.file = fileName;
       rec.sheet = sheetName;
       rec.row = r2 + 1;
+      rec.rowEnd = r2 + 1;
+      rec.col = textCol;
+      if (row._page) rec.page = row._page;
       out.records.push(rec);
       last = rec;
     }
@@ -287,6 +301,7 @@
       fillMerges(ws, XLSX);
       var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: true });
       var s = parseSheet(rows, sn, fileName);
+      s.rows = rows; // 원본 보기용
       if (s.records.length || s.note) res.sheets.push(s);
     });
     return res;
@@ -297,7 +312,7 @@
     return parseWorkbook(wb, fileName, XLSX);
   }
 
-  var api = { parseFile: parseFile, parseWorkbook: parseWorkbook, parseSheet: parseSheet, guessArea: guessArea, clean: clean };
+  var api = { parseFile: parseFile, parseWorkbook: parseWorkbook, parseSheet: parseSheet, guessArea: guessArea, clean: clean, splitSubjects: splitSubjects };
   root.SGB_PARSER = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

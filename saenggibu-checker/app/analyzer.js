@@ -74,7 +74,9 @@
     var allow = buildAllowSpans(text, (opt.allow || []).concat(R.DEFAULT_ALLOW));
 
     if (!text.trim()) {
-      if (area && area.needText) {
+      if (area && area.needText && /^0(?:\.0+)?$/.test(String(rec.hours || '').trim()) && ['jayul', 'dongari', 'jinro'].indexOf(rec.area) >= 0) {
+        list.push(issue(rec, 'check', 'zero-hours', '0시간 사유 미입력', '이수시간이 0시간인데 특기사항이 비어 있습니다. 아직 입력하지 않은 학기라면 넘어가도 됩니다.', "사유를 입력하세요. 예: '장기결석으로 활동 내용이 없음.', '위탁학생으로 활동 내용이 없음.'", R.REF.chang));
+      } else if (area && area.needText) {
         list.push(issue(rec, 'check', 'empty', '미기재', '특기사항이 비어 있습니다.', '입력 누락인지, 이수시간 0시간 등 사유가 있는지 확인하세요. 이수시간이 0시간이면 사유를 입력합니다.', R.REF.chang));
       }
       return list;
@@ -203,13 +205,47 @@
       if (mSport && text.slice(mSport.index + mSport[0].length).trim().length > 15) {
         list.push(issue(rec, 'check', 'sport-club', '학교스포츠클럽 기재', "정규교육과정 이외 학교스포츠클럽은 '동아리활동'에 클럽명만 입력합니다. 예: 통키반(피구반): 방과후학교스포츠클럽", '클럽명 뒤의 특기사항을 지우세요.', R.REF.chang, [mSport.index, mSport.index + mSport[0].length], mSport[0]));
       }
-      var mYouth = /청소년\s?단체|스카우트|걸스카우트|RCY|청소년적십자|해양소년단|우주소년단/.exec(text);
-      if (mYouth) list.push(issue(rec, 'check', 'youth-org', '청소년단체 활동', '청소년단체 활동은 단체명만 기재합니다.', '단체명 외 활동 내용이 있는지 확인하세요.', R.REF.chang, [mYouth.index, mYouth.index + mYouth[0].length], mYouth[0]));
+    }
+    if (['jayul', 'dongari', 'jinro', 'haengteuk'].indexOf(rec.area) >= 0) {
+      var mYouth = /청소년\s?단체|(?:걸|보이)?\s?스카우트|RCY|청소년\s?적십자|해양\s?소년단|우주\s?소년단|한국\s?청소년\s?연맹|아람단|누리단|청소년\s?연합/.exec(text);
+      if (mYouth) {
+        if (!yr || yr >= 2026) list.push(issue(rec, 'error', 'youth-org', '청소년단체 활동', '2026학년도부터 학교교육계획에 따른 정규교육과정 이외의 청소년단체 활동은 단체명과 특기사항 모두 기재하지 않습니다.', '단체명과 관련 내용을 지우세요. 정규교육과정 동아리라면 해당 없음.', R.REF.chang, [mYouth.index, mYouth.index + mYouth[0].length], mYouth[0]));
+        else list.push(issue(rec, 'check', 'youth-org', '청소년단체 활동', yr + '학년도 기준으로 정규교육과정 이외 청소년단체 활동은 단체명만 기재합니다.', '단체명 외 활동 내용이 있는지 확인하세요.', R.REF.chang, [mYouth.index, mYouth.index + mYouth[0].length], mYouth[0]));
+      }
+    }
+    if (rec.area === 'jinro') hopeCheck(rec, list);
+    if (rec.area === 'seteuk' || rec.area === 'gaein') {
+      var mNo = /특이\s?사항\s?없음/.exec(text);
+      if (mNo && !/순회\s?교육|장기\s?결석|위탁/.test(text.slice(Math.max(0, mNo.index - 20), mNo.index))) {
+        list.push(issue(rec, 'check', 'no-remark', "'특이사항 없음' 입력", "수업에 대부분 참여하지 않아 관찰 내용이 없는 등 부득이한 경우에만 학업성적관리위원회 심의를 거쳐 '특이사항 없음.'으로 입력할 수 있습니다. 순회교육·장기결석·위탁은 사유를 함께 씁니다.", "심의를 거쳤는지 확인하고, 사유가 있으면 '장기결석으로 특이사항 없음.'처럼 쓰세요. 1학기 집중이수 과목도 세특을 빠뜨리지 않았는지 확인합니다.", R.REF.gyogwa, [mNo.index, mNo.index + mNo[0].length], mNo[0]));
+      }
+    }
+    if (rec.area === 'gaein' && !/영재|발명|한국\s?학교|대안\s?학교|보충|방송\s?통신|온라인\s?수업|원격|현장\s?실습|수업량\s?유연화|학교\s?자율|귀국|전입|편입|공동\s?교육과정/.test(text)) {
+      list.push(issue(rec, 'check', 'gaein-scope', '개인별 세특 기재 범위', '개인별 세부능력 및 특기사항은 정해진 경우(한국학교, 학력인정 대안학교, 영재·발명교육, 방송통신고, 현장실습 등)에만 기재합니다. 과목별 세특의 글자 수를 넘었다고 옮겨 쓸 수 없습니다.', '기재 범위에 해당하는지 확인하세요.', R.REF.gyogwa));
+    }
+    if (rec.area === 'susang') {
+      var org = String(rec.org || '').replace(/\s/g, '');
+      if (org && !/학교장$/.test(org)) list.push(issue(rec, 'error', 'susang-org', '수여기관 표기', "수여기관은 기관명이 아니라 기관장('OO고등학교장')으로 입력합니다. 현재: " + rec.org, "'OO고등학교장'으로 고치세요.", R.REF.susang));
+      if (/교과\s?우수상|과목\s?우수상|학업\s?우수상|교과\s?성적\s?우수/.test(text) && rec.target) {
+        if (!/수강자/.test(rec.target) || /\d+\s?명/.test(rec.target)) list.push(issue(rec, 'error', 'susang-subject', '교과우수상 참가대상', "교과우수상의 참가대상은 '수강자'로 입력하고 참가인원은 입력하지 않습니다. 현재: " + rec.target, "'수강자'로 고치세요.", R.REF.susang));
+      }
+    }
+    if (['jayul', 'dongari', 'jinro', 'seteuk'].indexOf(rec.area) >= 0) {
+      var sents = sentenceSplit(text), listy = sents.filter(function (x) { return /(?:에|을|를)\s?(?:참여|참가|참석)함\.?$|(?:참여|참가|참석)함\.?$/.test(x.text) && x.text.length < 70; });
+      if (sents.length >= 4 && listy.length >= 4 && listy.length / sents.length >= 0.6) {
+        list.push(issue(rec, 'style', 'list-only', '활동 나열식 기재', '문장 ' + sents.length + '개 중 ' + listy.length + "개가 '~에 참여함.'으로 끝나 활동을 나열한 글로 보입니다. 학생의 개별적 특성, 진보의 정도, 행동의 변화가 드러나게 씁니다.", '대표 활동을 골라 학생이 보인 역량과 변화를 구체적으로 쓰세요.', R.REF.chang));
+      }
     }
     if (rec.area === 'seteuk' && rec.gifted && /대회|수상/.test(rec.gifted)) {
       list.push(issue(rec, 'error', 'gifted-contest', '영재·발명교육 기록사항', '영재·발명교육 기록사항에도 대회·수상 실적은 기재할 수 없습니다.', '해당 내용을 삭제하세요.', R.REF.gyogwa));
     }
     return dedupe(list);
+  }
+
+  function hopeCheck(rec, list) {
+    if (rec.hopeRow && !String(rec.hope || '').trim()) {
+      list.push(issue(rec, 'check', 'hope-empty', '희망분야 미입력', "진로활동 특기사항의 '희망분야'가 비어 있습니다. 학생이 진로희망을 정하지 못한 경우에도 기재 누락과 구분하기 위해 입력합니다.", "예: '진로탐색 중임.', '현재 진로희망 없음.'", R.REF.chang));
+    }
   }
 
   // 같은 곳을 더 무거운 규칙이 이미 지적했으면 가벼운 지적은 뺌
@@ -282,6 +318,74 @@
     });
   }
 
+  // 다른 학생 이름이 들어간 기록 (학생 간 내용 뒤바뀜)
+  function checkOtherNames(records) {
+    var names = {};
+    records.forEach(function (r) { if (r.name && r.name.length >= 3 && /^[가-힣]+$/.test(r.name)) names[r.name] = true; });
+    var list = Object.keys(names);
+    if (!list.length) return;
+    var re = new RegExp('(?<![가-힣])(' + list.map(escapeRe).join('|') + ')(?=[가-힣]{0,2}(?:\\s|[.,]|$))', 'g');
+    records.forEach(function (r) {
+      if (!r.text || R.NARRATIVE.indexOf(r.area) < 0) return;
+      re.lastIndex = 0; var m, n = 0;
+      while ((m = re.exec(r.text)) && n < 3) {
+        if (m[1] === r.name) continue;
+        r.issues.push(issue(r, 'check', 'other-name', '다른 학생 이름', "다른 학생의 이름('" + m[1] + "')이 들어 있습니다. 학생 간 내용이 뒤바뀌었거나 다른 학생 글을 복사했을 수 있습니다.", '해당 학생의 기록이 맞는지 확인하세요.', R.REF.writing, [m.index, m.index + m[1].length], m[1]));
+        n++;
+      }
+    });
+  }
+
+  // 한 학생의 같은 문장이 서로 다른 영역(과목)에 중복 입력
+  function checkCrossArea(records) {
+    var byStu = {};
+    records.forEach(function (r) {
+      if (!r.text || R.NARRATIVE.indexOf(r.area) < 0 || r.area === 'chulgyeol' || r.area === 'hakjeok') return;
+      (byStu[studentKey(r)] = byStu[studentKey(r)] || []).push(r);
+    });
+    Object.keys(byStu).forEach(function (k) {
+      var map = {};
+      byStu[k].forEach(function (r) {
+        var where = r.area + '|' + (r.subject || '') + '|' + (r.grade || '') + '|' + (r.semester || '');
+        sentenceSplit(r.text).forEach(function (s) {
+          var norm = s.text.replace(/[\s.,·'"‘’“”]/g, '');
+          if (norm.length < 25) return;
+          var e = map[norm] = map[norm] || { where: {}, hits: [] };
+          e.where[where] = (AREA_BY_ID[r.area] ? AREA_BY_ID[r.area].name : r.area) + (r.subject ? '(' + r.subject + ')' : '');
+          e.hits.push({ r: r, s: s, where: where });
+        });
+      });
+      Object.keys(map).forEach(function (n) {
+        var e = map[n], ws = Object.keys(e.where);
+        if (ws.length < 2) return;
+        e.hits.forEach(function (h) {
+          var others = ws.filter(function (w) { return w !== h.where; }).map(function (w) { return e.where[w]; });
+          h.r.issues.push(issue(h.r, 'check', 'cross-dup', '다른 영역과 같은 문장', '같은 학생의 ' + others.join(', ') + '에도 똑같은 문장이 있습니다. 같은 활동을 서로 다른 영역에 중복 입력할 수 없습니다.', '활동에 맞는 한 영역에만 남기세요.', '기재요령(고) p.28 (영역별 내용은 해당 영역에만)', [h.s.start, h.s.end], h.s.text.slice(0, 40)));
+        });
+      });
+    });
+  }
+
+  // 같은 책을 여러 번 입력
+  function checkDokseoDup(records) {
+    var byStu = {};
+    records.forEach(function (r) { if (r.area === 'dokseo' && r.text) (byStu[studentKey(r)] = byStu[studentKey(r)] || []).push(r); });
+    Object.keys(byStu).forEach(function (k) {
+      var seen = {};
+      byStu[k].forEach(function (r, ri) {
+        var re = /([^,\n()]+)\(([^()]*)\)/g, m;
+        while ((m = re.exec(r.text))) {
+          var t = m[1].replace(/\((?:1|2)학기\)/g, '').replace(/[\s'"‘’“”<>《》「」]/g, '');
+          if (t.length < 2) continue;
+          if (seen[t] !== undefined && seen[t] !== ri) {
+            var b = m.index + (m[0].length - m[0].replace(/^\s+/, '').length);
+            r.issues.push(issue(r, 'check', 'dokseo-dup', '같은 책 중복 입력', "'" + m[1].trim() + "'이(가) 이 학생의 다른 독서 기록에도 있습니다. 같은 책을 다시 입력하려면 동일하지 않은 증빙자료가 있어야 합니다.", '증빙자료를 확인하고, 없으면 한 곳만 남기세요.', R.REF.dokseo, [b, m.index + m[0].length], m[1].trim()));
+          } else if (seen[t] === undefined) seen[t] = ri;
+        }
+      });
+    });
+  }
+
   // 공통과목 1·2 합산 500자 확인
   function checkCommonSum(records) {
     var map = {};
@@ -311,6 +415,12 @@
     target.forEach(function (r) { r.issues = checkRecord(r, opt); r.bytes = neisBytes(r.text); });
     if (!opt.noDup) checkDuplicates(target, opt);
     checkCommonSum(target);
+    checkOtherNames(target);
+    checkCrossArea(target);
+    checkDokseoDup(target);
+    // 끈 점검 항목의 규칙은 결과에서 뺌
+    if (opt.disabled) target.forEach(function (r) { r.issues = r.issues.filter(function (i) { return !opt.disabled[i.rule]; }); });
+    if (opt.noStyle) target.forEach(function (r) { r.issues = r.issues.filter(function (i) { return i.sev !== 'style'; }); });
     var order = { error: 0, check: 1, style: 2 };
     target.forEach(function (r) { r.issues.sort(function (a, b) { return order[a.sev] - order[b.sev] || a.start - b.start; }); });
 

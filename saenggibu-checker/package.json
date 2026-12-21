@@ -1,7 +1,7 @@
 {
   "name": "saenggibu-checker",
   "productName": "생기부점검도우미",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "나이스에서 받은 학교생활기록부 엑셀을 2026학년도 기재요령 기준으로 점검하는 PC 프로그램 (오프라인)",
   "main": "electron/main.js",
   "author": "동패고등학교",
@@ -11,7 +11,7 @@
     "start": "electron .",
     "test": "node test/run-tests.js",
     "dist:win": "electron-builder --win nsis portable --x64",
-    "vendor": "node -e \"require('fs').copyFileSync(require.resolve('xlsx/dist/xlsx.full.min.js'),'app/vendor/xlsx.full.min.js')\"",
+    "vendor": "node -e \"const fs=require('fs'),p=require('path');fs.copyFileSync(require.resolve('xlsx/dist/xlsx.full.min.js'),'app/vendor/xlsx.full.min.js');const b=p.dirname(require.resolve('pdfjs-dist/package.json'));for(const f of ['pdf.min.js','pdf.worker.min.js'])fs.copyFileSync(p.join(b,'build',f),'app/vendor/'+f);fs.mkdirSync('app/vendor/cmaps',{recursive:true});for(const f of fs.readdirSync(p.join(b,'cmaps')))if(f.endsWith('.bcmap'))fs.copyFileSync(p.join(b,'cmaps',f),'app/vendor/cmaps/'+f)\"",
     "dist:dir": "electron-builder --win dir --x64"
   },
   "build": {
@@ -52,6 +52,7 @@
   "devDependencies": {
     "electron": "^39.0.0",
     "electron-builder": "^26.0.0",
+    "pdfjs-dist": "^3.11.174",
     "xlsx": "0.18.5"
   },
   "repository": {

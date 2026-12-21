@@ -44,7 +44,12 @@
     dokseo: '기재요령(고) 독서활동상황 p.157',
     haeng: '기재요령(고) 행동특성 및 종합의견 p.158',
     limit: '기재요령(고) 영역별 입력 가능 최대 글자수 p.207',
-    chul: '기재요령(고) 출결상황 특기사항'
+    chul: '기재요령(고) 출결상황 특기사항',
+    hakjeok: '기재요령(고) 인적·학적사항 p.40',
+    susang: '기재요령(고) 수상경력 p.61~65',
+    sv: '기재요령(고) 학교폭력 조치상황 관리 p.72',
+    bongsa: '기재요령(고) 봉사활동 p.86~87',
+    self: '기재요령(고) 서술형 항목 기재 p.27 (학생 작성 내용 인용 금지)'
   };
 
   var ALL_TEXT = ['hakjeok', 'chulgyeol', 'jayul', 'dongari', 'jinro', 'seteuk', 'gaein', 'haengteuk', 'bongsa', 'dokseo'];
@@ -264,6 +269,60 @@
       fix: '누가기록 근거를 확인하고, 변화 가능성과 함께 서술했는지 확인하세요.'
     },
     {
+      id: 'self-write', sev: 'check', title: '학생이 쓴 글 인용(셀프 학생부)', areas: ['jayul', 'dongari', 'jinro', 'seteuk', 'gaein', 'haengteuk'], ref: REF.self,
+      re: /(?<![가-힣])(?:저는|제가|저의|저희는|저희가)(?=\s)|(?:했|였|겠|싶|됐|었|있|합|됩|없)습니다|(?:해요|했어요|싶어요|거예요)(?=[.\s]|$)/g,
+      why: "1인칭 표현이나 '~습니다'체는 학생이 쓴 자기소개서·소감문을 그대로 옮긴 것처럼 보입니다. 서술형 항목은 교사가 직접 관찰·평가한 내용으로 씁니다.",
+      fix: '교사의 관찰 문장(~함, ~임)으로 다시 쓰세요. 학생 자료(자기평가서·소감문 등)는 참고만 하고 그대로 인용하지 않습니다.'
+    },
+    {
+      id: 'ai-trace', sev: 'check', title: '생성형 AI 출력 흔적', areas: NARRATIVE, ref: REF.caution,
+      re: /\*\*[^*\n]{1,40}\*\*|^#{1,4}\s|^\s*[-*•]\s|다음과\s?같(?:습니다|이\s?정리)|요약하면|도움이\s?되(?:셨|었)기를|물론입니다|(?<![가-힣])아래는\s|\[학생\s?이름\]|\[(?:과목|활동)명?\]|OO\s?학생은/gm,
+      why: '마크다운 기호, 안내 문구, 빈칸 표시 등 생성형 AI 결과를 그대로 붙여 넣은 흔적이 보입니다. AI로 만든 자료를 서술형 항목에 그대로 입력할 수 없습니다.',
+      fix: '교사가 관찰한 사실인지 확인하고 직접 다듬어 입력하세요.'
+    },
+    {
+      id: 'research-meta', sev: 'check', title: '탐구·연구 실적(제목·인원·시간)', areas: ['jayul', 'dongari', 'jinro', 'seteuk', 'gaein'], ref: REF.chang,
+      re: /\d+\s?명(?:이|의)?\s?(?:함께|공동|모둠|팀|참여)|참여\s?인원|소요\s?시간|\d+\s?(?:시간|주|개월)\s?(?:동안|에\s?걸쳐)\s?(?:연구|탐구|조사|실험)|(?:연구|탐구|보고서)\s?(?:제목|주제)\s?[:은는]?\s?['‘"“<《「]/g,
+      why: '자율탐구활동·연구보고서는 산출물의 실적(제목, 연구 주제, 참여인원, 소요시간)이 아니라 학생의 특기사항만 기재합니다.',
+      fix: '제목·인원·시간을 지우고, 탐구 과정에서 드러난 학생의 역량을 쓰세요.'
+    },
+    {
+      id: 'sv-edu', sev: 'error', title: '학교폭력 특별교육·심리치료', areas: ALL_TEXT, ref: REF.sv,
+      re: /특별\s?교육(?:을)?\s?(?:이수|받|수료)|심리\s?치료(?:를)?\s?(?:받|이수)|학교\s?폭력\s?(?:가해|조치|심의)/g,
+      why: '가해학생이 교육감이 정한 기관에서 특별교육을 이수하거나 심리치료를 받은 사실은 입력할 수 없습니다.',
+      fix: '해당 내용을 삭제하세요. 조치사항은 학교폭력 조치상황 관리에만 입력합니다.'
+    },
+    {
+      id: 'abroad-school', sev: 'error', title: '해외 수학기간·외국학교명', areas: ALL_TEXT, ref: REF.hakjeok,
+      re: /(?:High\s?School|Middle\s?School|International\s?School|Academy)(?![A-Za-z])|국제\s?학교|외국\s?학교|해외\s?(?:학교|수학|재학)|(?:미국|캐나다|중국|일본|영국|호주|뉴질랜드|필리핀|베트남|싱가포르|말레이시아|독일|프랑스)\s?(?:소재\s?)?[가-힣A-Za-z]{0,12}\s?(?:고등학교|중학교|학교)(?:에서|에\s?재학|\s?수학|\s?재학)/g,
+      why: '해외 수학기간과 외국 학교명은 학교생활기록부에 기재할 수 없습니다.',
+      fix: '외국 학교명과 수학기간을 지우세요. 학적 처리는 학적변동 메뉴로만 합니다.'
+    },
+    {
+      id: 'donation', sev: 'check', title: '물품·현금 기부', areas: ALL_TEXT, ref: REF.bongsa,
+      re: /(?:물품|현금|성금|용돈|돈|기부금|후원금)을?\s?(?:기부|기탁|후원)|기부\s?(?:함|하였|했|하여)|성금을?\s?(?:모아|모금|전달)/g,
+      why: '물품·현금의 단순 기부는 봉사활동 실적을 포함해 어떠한 항목에도 기재할 수 없습니다.',
+      fix: '단순 기부라면 삭제하세요. 직접 참여한 봉사활동만 기재합니다.'
+    },
+    {
+      id: 'discipline', sev: 'check', title: '징계·조치에 따른 활동', areas: except('hakjeok'), ref: REF.bongsa,
+      re: /징계|출석\s?정지|(?:사회|교내|학교)\s?봉사\s?(?:처분|조치|명령)|선도\s?위원회|교권\s?보호\s?위원회/g,
+      why: '징계나 학교폭력·교권 침해 조치로 한 봉사, 출석정지 기간의 봉사, 미인정 결석 중 봉사는 봉사활동 실적이 아니며, 징계 사실을 서술형 항목에 쓰지 않습니다.',
+      fix: '해당 내용을 지우세요.'
+    },
+    {
+      id: 'susang-group', sev: 'error', title: '단체수상·임명장', areas: ['susang'], ref: REF.susang,
+      re: /응원상|미화상|환경\s?미화|학급\s?(?:단체|합창)|합창\s?대회|우수\s?학급|모범\s?학급|당선증|임명장|인증서/g,
+      why: '학년·학급 단위의 단체수상(체육대회 응원상, 환경 미화상, 합창대회 등)과 당선증·임명장·인증서는 수상경력에 입력하지 않습니다.',
+      fix: '수상대장에만 두고 학생부 수상경력에서는 빼세요.'
+    },
+    {
+      id: 'susang-night', sev: 'check', title: '야간자율학습 근거 수상', areas: ['susang'], ref: REF.susang,
+      re: /야간\s?자율\s?학습|야자|방과\s?후\s?자율\s?학습|자율\s?학습\s?(?:우수|성실|모범)/g,
+      why: '야간자율학습을 근거로 한 수상실적은 기재하지 않습니다.',
+      fix: '시상 근거를 확인하고 해당하면 삭제하세요.'
+    },
+    {
       id: 'symbol', sev: 'style', title: '특수문자·문단 기호', areas: NARRATIVE, ref: REF.writing,
       re: /[★☆●○◎◆◇■□▲△▼▽▶◀►♥♡※☞→←↑↓⇒⇔♣♠#@▷◁]|[①-⑳]|^\s*(?:[0-9]{1,2}[.)]|[-•·*]|[가-하][.)])\s/gm,
       why: '서술형 항목 입력 시 특수문자, 문단구분 기호(번호) 입력은 지양합니다.',
@@ -291,7 +350,7 @@
   root.SGB_RULES = {
     AREAS: AREAS, PREV_LIMITS: PREV_LIMITS, LIMIT_YEAR: LIMIT_YEAR, SEV: SEV, REF: REF, RULES: RULES, DEFAULT_ALLOW: DEFAULT_ALLOW,
     THESIS_SUBJECTS: THESIS_SUBJECTS, EN_ALLOW: EN_ALLOW, NARRATIVE: NARRATIVE,
-    VERSION: '2026.2 (2026학년도 기재요령 고등학교 기준)'
+    VERSION: '2026.3 (2026학년도 기재요령 고등학교 기준)', BASE_YEAR: 2026
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SGB_RULES;
 })(typeof window !== 'undefined' ? window : globalThis);
