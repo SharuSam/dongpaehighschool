@@ -1,6 +1,6 @@
 // 생기부 점검 도우미 — Windows 프로그램 껍데기 (Electron)
 // 화면(학생 자료)은 인터넷을 쓰지 않으며, 사용자가 불러온 엑셀·PDF 파일만 읽습니다.
-// 인터넷은 새 버전 확인(깃허브 릴리스 정보 읽기) 한 가지에만 쓰고, 학생 자료는 보내지 않습니다.
+// 인터넷은 새 버전 확인(깃허브 릴리스 정보)과 관리자가 공개한 점검 기준(criteria.json) 받기에만 쓰고, 학생 자료는 보내지 않습니다.
 'use strict';
 const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('electron');
 const path = require('path');
@@ -59,6 +59,45 @@ function checkUpdate() {
     });
     req.on('timeout', () => req.destroy());
     req.on('error', () => resolve({ error: true }));
+  });
+}
+
+// ---------- 관리자가 공개한 점검 기준 받기 ----------
+// 안내 페이지와 같은 곳(깃허브 Pages)의 criteria.json 하나만 읽습니다. 학생 자료는 보내지 않습니다.
+// 받은 파일은 이 PC에 저장해 두고, 다음에 켤 때(인터넷이 없어도) 씁니다.
+const CRITERIA_URL = SITE + 'app/criteria.json';
+const CRITERIA_CACHE = () => path.join(app.getPath('userData'), 'criteria-remote.json');
+const CRITERIA_BUNDLED = path.join(__dirname, '..', 'app', 'criteria.json');
+function readJson(p) { try { const o = JSON.parse(fs.readFileSync(p, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return null; } }
+let servedCriteria = null;
+function criteriaNow() {
+  if (servedCriteria) return servedCriteria;
+  const b = readJson(CRITERIA_BUNDLED), c = readJson(CRITERIA_CACHE());
+  // 프로그램에 들어 있던 것과 받아 둔 것 중 더 최근 것
+  const pick = (c && String(c.updated || '') >= String((b && b.updated) || '')) ? c : b;
+  servedCriteria = JSON.stringify(pick || {});
+  return servedCriteria;
+}
+function fetchCriteria() {
+  return new Promise((resolve) => {
+    const u = new URL(CRITERIA_URL);
+    if (u.protocol !== 'https:' || u.hostname !== 'sharusam.github.io') return resolve(false);
+    const req = https.get({ host: u.hostname, path: u.pathname + '?t=' + Date.now(), headers: { 'User-Agent': 'saenggibu-checker', 'Cache-Control': 'no-cache' }, timeout: 8000 }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return resolve(false); }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (ch) => { body += ch; if (body.length > 1e6) req.destroy(); });
+      res.on('end', () => {
+        let o = null; try { o = JSON.parse(body); } catch (e) { o = null; }
+        if (!o || typeof o !== 'object' || Array.isArray(o)) return resolve(false);
+        const now = JSON.parse(criteriaNow() || '{}');
+        if (String(o.updated || '') === String(now.updated || '')) return resolve(false);
+        try { fs.writeFileSync(CRITERIA_CACHE(), JSON.stringify(o)); } catch (e) { return resolve(false); }
+        resolve(true);
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
   });
 }
 
@@ -172,7 +211,8 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, '..', 'app', 'index.html'));
   // 외부 페이지로 이동하거나 새 창을 여는 것을 막음
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // 같은 화면 새로 고침(관리자 기준 적용 뒤)만 허용
+  win.webContents.on('will-navigate', (e, url) => { if (url.split('#')[0] !== win.webContents.getURL().split('#')[0]) e.preventDefault(); });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
@@ -233,6 +273,16 @@ app.whenReady().then(() => {
   ipcMain.handle('set-update-check', async (_e, on) => { const c = readConfig(); c.noUpdateCheck = !on; writeConfig(c); return true; });
   ipcMain.handle('app-info', async () => ({ version: app.getVersion(), updateCheck: !readConfig().noUpdateCheck, site: SITE }));
   ipcMain.handle('open-site', async () => { await shell.openExternal(SITE); return true; });
+  // 점검 기준: 화면이 켜질 때 바로(동기) 건네고, 인터넷의 공개 기준은 따로 받아 바뀌었으면 알림
+  ipcMain.on('criteria-get', (e) => { e.returnValue = criteriaNow(); });
+  ipcMain.handle('criteria-fetch', async () => {
+    if (readConfig().noUpdateCheck) return false;
+    const changed = await fetchCriteria();
+    if (changed) servedCriteria = null;
+    return changed;
+  });
+  // 관리자 [공개]: 이 저장소의 기준 파일 편집 화면만 엶 (다른 주소는 열지 않음)
+  ipcMain.handle('open-publish', async () => { await shell.openExternal('https://github.com/' + REPO + '/edit/main/saenggibu-checker/app/criteria.json'); return true; });
   ipcMain.handle('install-update', async (e) => {
     try { await installUpdate(e.sender); return { ok: true }; } catch (err) { return { ok: false, message: String(err && err.message || err) }; }
   });

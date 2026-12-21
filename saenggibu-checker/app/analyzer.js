@@ -88,6 +88,8 @@
     var limit = area ? area.limit : 0;
     var yr = parseInt(rec.year, 10);
     if (yr && yr < R.LIMIT_YEAR && R.PREV_LIMITS[rec.area]) limit = R.PREV_LIMITS[rec.area];
+    // 관리자가 기준 학년도를 올린 경우, 더 예전 학년도 기록은 그때 글자 수 (criteria.js가 채움)
+    if (yr && R.OLDER && yr < R.OLDER.year && R.OLDER.limits[rec.area]) limit = R.OLDER.limits[rec.area];
     if (rec.area === 'dokseo' && /공통/.test(rec.subject || '')) limit = 500;
     rec.limitBytes = limit * 3;
     if (limit && bytes > limit * 3 && rec.joined && bytes - limit * 3 <= 5) {
