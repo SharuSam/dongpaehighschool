@@ -21,9 +21,14 @@
   </div>
 </header>
 <div class="band">
+  <div class="wrap segs" id="roleSeg" role="group" aria-label="사용자 구분">
+    <button type="button" class="seg" data-role="subject">교과 담당 교사용</button>
+    <button type="button" class="seg" data-role="homeroom">담임 교사용</button>
+    <button type="button" class="seg" data-role="all">전체 (학년부·관리자)</button>
+  </div>
   <div class="wrap bw">
     <span class="badge safe" title="학생 파일은 이 PC 안에서만 읽습니다. 인터넷은 새 버전 확인에만 쓰며 설정에서 끌 수 있습니다.">🔒 학생 정보는 이 PC 밖으로 나가지 않아요</span>
-    <span class="band-r"><span id="webTag" hidden>웹 버전 · 파일은 이 브라우저 안에서만 읽습니다 · </span><b>2026학년도</b> 학교생활기록부 기재요령(고등학교) 기준</span>
+    <span class="band-r"><span id="roleNote"></span> · <span id="webTag" hidden>웹 버전 · 파일은 이 브라우저 안에서만 읽습니다 · </span><b>2026학년도</b> 학교생활기록부 기재요령(고등학교) 기준</span>
   </div>
 </div>
 
@@ -47,8 +52,8 @@
     <details class="guide" id="guide">
       <summary>나이스에서 엑셀 파일 받는 방법</summary>
       <ol>
-        <li><b>교과 세특</b> (교과 담당): [성적] → [성적처리] → [과목별세부능력및특기사항]에서 학년·학기·과목을 조회하고 <b>엑셀 저장</b>을 누릅니다.</li>
-        <li><b>학급 전체 항목</b> (담임): [학생부] → [학교생활기록부] → [학생부항목별조회]에서 학년·반과 항목(창의적 체험활동, 행동특성 및 종합의견, 독서활동, 봉사활동 등)을 골라 조회한 뒤 <b>엑셀 저장</b>을 누릅니다.</li>
+        <li data-for="subject"><b>교과 세특</b> (교과 담당): [성적] → [성적처리] → [과목별세부능력및특기사항]에서 학년·학기·과목을 조회하고 <b>엑셀 저장</b>을 누릅니다.</li>
+        <li data-for="homeroom"><b>학급 전체 항목</b> (담임): [학생부] → [학교생활기록부] → [학생부항목별조회]에서 학년·반과 항목(창의적 체험활동, 행동특성 및 종합의견, 독서활동, 봉사활동 등)을 골라 조회한 뒤 <b>엑셀 저장</b>을 누릅니다.</li>
         <li>위의 <b>[📄 파일 불러오기]</b>를 눌러 내려받은 파일을 고르거나, 파일을 이 화면으로 끌어다 놓습니다. 파일 이름은 바꾸지 않아도 됩니다.</li>
         <li>여러 반, 여러 항목 파일을 한꺼번에 불러와도 됩니다. 아래 표에서 파일마다 어떤 영역으로 읽었는지 확인하고, 다르면 고쳐 주세요.</li>
       </ol>
