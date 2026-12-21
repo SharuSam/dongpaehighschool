@@ -12,7 +12,7 @@
     subtitle: '2026학년도 고등학교 학교생활기록부 점검',
     footName: '생기부 점검 도우미',
     footDesc: '전국 고등학교 교원용',
-    maker: '고등학교 교사 주홍열',
+    maker: '동패고등학교 교사 주홍열(gabby74@goedu.kr)',
     bannedHint: '예: ○○고, ○○고등학교, ○○제(학교 축제명)',
     site: 'https://sharusam.github.io/dongpaehighschool/saenggibu-checker/national/',
     setupAsset: '^saenggibu-checker-national-setup-[0-9.]+\\.exe$',

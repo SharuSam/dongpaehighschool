@@ -12,7 +12,7 @@
     subtitle: '2026학년도 생기부 점검 도우미',
     footName: '동패고등학교',
     footDesc: '생기부 점검 도우미 (교직원용)',
-    maker: '동패고등학교 교사 주홍열',
+    maker: '동패고등학교 교사 주홍열(gabby74@goedu.kr)',
     bannedHint: '예: 동패고, 동패고등학교, 동패제',
     site: 'https://sharusam.github.io/dongpaehighschool/saenggibu-checker/',
     // 깃허브 릴리스에서 이 판의 설치 파일을 고르는 이름 규칙
