@@ -45,10 +45,10 @@
     $('#admLogout').hidden = !user;
     if (!admins.length) return renderFirst(body);
     if (!user) return renderLogin(body);
-    var tabs = [['basic', '기준 학년도'], ['areas', '점검 영역'], ['items', '점검 항목']].concat(K.isOwner(user) ? [['admins', '관리자 계정']] : []).concat([['publish', '저장·공개']]);
+    var tabs = [['basic', '기준 학년도'], ['areas', '점검 영역'], ['items', '점검 항목']].concat(K.isOwner(user) ? [['admins', '관리자 계정']] : []).concat([['stats', '사용 현황'], ['publish', '저장·공개']]);
     if (tab === 'admins' && !K.isOwner(user)) tab = 'basic';
     var html = '<div class="adm-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" class="rseg' + (tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
-    html += '<div class="adm-pane">' + ({ basic: paneBasic, areas: paneAreas, items: paneItems, admins: paneAdmins, publish: panePublish })[tab]() + '</div>';
+    html += '<div class="adm-pane">' + ({ basic: paneBasic, areas: paneAreas, items: paneItems, admins: paneAdmins, stats: paneStats, publish: panePublish })[tab]() + '</div>';
     html += '<div class="adm-foot"><span class="muted" id="admDirty">' + (dirty ? '저장하지 않은 변경이 있습니다.' : '') + '</span><button type="button" class="btn primary" data-act="save">💾 저장하고 이 PC에 적용</button></div>';
     body.innerHTML = html;
   }
@@ -174,6 +174,62 @@
       '<label>비밀번호 <input id="nPw" type="password" autocomplete="new-password" placeholder="8자 이상"></label><label>비밀번호 확인 <input id="nPw2" type="password" autocomplete="new-password"></label></div>' +
       '<p class="adm-err" id="aErr"></p><button type="button" class="btn tonal" data-act="addAdmin">관리자 더하기</button>';
   }
+  // ---------- 탭: 사용 현황 ----------
+  // 깃허브 릴리스의 파일별 내려받기 횟수(공개 정보)만 읽어 보여 줍니다. 이 PC나 학생 정보는 보내지 않습니다.
+  var stats = null; // null: 아직, 'loading', 'error', { releases: [...] }
+  var STATS_URL = 'https://api.github.com/repos/SharuSam/dongpaehighschool/releases?per_page=100';
+  function loadStats() {
+    stats = 'loading';
+    var host = window.sgbHost;
+    var p = host && host.downloadStats ? host.downloadStats()
+      : fetch(STATS_URL, { headers: { Accept: 'application/vnd.github+json' } }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (list) {
+          return { releases: list.filter(function (r) { return r && !r.draft && /^saenggibu-checker-v/.test(r.tag_name || ''); }).map(function (r) {
+            return { tag: r.tag_name, date: r.published_at, assets: (r.assets || []).map(function (a) { return { name: String(a.name || ''), count: Number(a.download_count) || 0 }; }) };
+          }) };
+        });
+    Promise.resolve(p).then(function (d) { stats = d && d.releases ? d : 'error'; }, function () { stats = 'error'; })
+      .then(function () { if (tab === 'stats' && !$('#admModal').hidden) render(); });
+  }
+  // 파일 이름으로 판과 종류를 가름: saenggibu-checker[-national]-(setup|portable)[-버전].exe
+  function kindOf(name) {
+    var m = /^saenggibu-checker(-national)?-(setup|portable)(?:-[0-9.]+)?\.exe$/.exec(name);
+    return m ? (m[1] ? 'n' : 'd') + (m[2] === 'setup' ? 'S' : 'P') : '';
+  }
+  function statsSum(rel) {
+    var t = { dS: 0, dP: 0, nS: 0, nP: 0 };
+    rel.assets.forEach(function (a) { var k = kindOf(a.name); if (k) t[k] += a.count; });
+    t.all = t.dS + t.dP + t.nS + t.nP;
+    return t;
+  }
+  function num(n) { return Number(n || 0).toLocaleString('ko-KR'); }
+  function paneStats() {
+    if (stats === null) loadStats();
+    var intro = '<p class="hint">설치 파일과 실행 파일을 <b>내려받은 횟수</b>입니다. 깃허브가 공개하는 숫자를 그대로 읽어 오며, 학생 자료나 이 PC 정보는 보내지 않습니다.</p>' +
+      '<ul class="adm-note"><li>사람 수가 아니라 <b>내려받은 횟수</b>입니다. 같은 선생님이 여러 번 받거나, 앱 안 [지금 업데이트]로 새 버전을 받을 때마다 1씩 늘어납니다.</li>' +
+      '<li>그래서 <b>가장 많이 받은 한 버전의 숫자</b>가 실제 사용자 수에 더 가깝습니다. 버전별 합계를 모두 더하면 같은 사람이 여러 번 세어집니다.</li>' +
+      '<li><b>웹 버전(설치 없이 바로 실행)</b> 접속자 수는 지금은 셀 수 없습니다. 깃허브 Pages는 방문 통계를 주지 않습니다.</li></ul>';
+    if (stats === 'loading' || stats === null) return intro + '<p class="hint">불러오는 중…</p>';
+    if (stats === 'error') return intro + '<p class="adm-err">숫자를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.</p><button type="button" class="btn outline sm" data-act="reloadStats">🔄 다시 불러오기</button>';
+    var rels = stats.releases.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    var tot = { dS: 0, dP: 0, nS: 0, nP: 0, all: 0 }, top = null;
+    var rows = rels.map(function (r) {
+      var t = statsSum(r);
+      Object.keys(tot).forEach(function (k) { tot[k] += t[k]; });
+      if (!top || t.all > top.all) top = { v: r.tag.replace(/^saenggibu-checker-v/, ''), all: t.all };
+      return '<tr><td>' + esc(r.tag.replace(/^saenggibu-checker-v/, '')) + '</td><td>' + esc(when(r.date).replace(/ 오[전후].*$/, '')) + '</td>' +
+        '<td class="n">' + num(t.dS) + '</td><td class="n">' + num(t.dP) + '</td><td class="n">' + num(t.nS) + '</td><td class="n">' + num(t.nP) + '</td><td class="n"><b>' + num(t.all) + '</b></td></tr>';
+    }).join('');
+    var latest = rels[0] ? statsSum(rels[0]) : null;
+    var cards = '<div class="adm-stats">' +
+      '<div><span>최신 버전(' + esc(rels[0] ? rels[0].tag.replace(/^saenggibu-checker-v/, '') : '-') + ') 내려받기</span><b>' + num(latest ? latest.all : 0) + '</b><small>동패고판 ' + num(latest ? latest.dS + latest.dP : 0) + ' · 전국판 ' + num(latest ? latest.nS + latest.nP : 0) + '</small></div>' +
+      '<div><span>가장 많이 받은 버전</span><b>' + num(top ? top.all : 0) + '</b><small>' + esc(top ? top.v : '-') + '</small></div>' +
+      '<div><span>모든 버전 내려받기 합계</span><b>' + num(tot.all) + '</b><small>같은 사람이 여러 번 세어짐</small></div></div>';
+    return intro + cards +
+      '<div class="tbl-wrap"><table class="tbl small adm-tbl"><thead><tr><th>버전</th><th>공개일</th><th>동패고판 설치</th><th>동패고판 실행 파일</th><th>전국판 설치</th><th>전국판 실행 파일</th><th>합계</th></tr></thead><tbody>' + rows +
+      '<tr><td><b>합계</b></td><td></td><td class="n">' + num(tot.dS) + '</td><td class="n">' + num(tot.dP) + '</td><td class="n">' + num(tot.nS) + '</td><td class="n">' + num(tot.nP) + '</td><td class="n"><b>' + num(tot.all) + '</b></td></tr></tbody></table></div>' +
+      '<div class="adm-row"><button type="button" class="btn outline sm" data-act="reloadStats">🔄 새로 불러오기</button></div>';
+  }
   // ---------- 탭: 저장·공개 ----------
   function panePublish() {
     var d = K.state.draft;
@@ -222,6 +278,7 @@
     if (act === 'first') return doFirst();
     if (act === 'login') return doLogin();
     if (act === 'save') return save();
+    if (act === 'reloadStats') { stats = null; render(); return; }
     if (act === 'togSec') return keepOpen(function () { var s = work.sections[id] = work.sections[id] || { title: '', deleted: false }; s.deleted = !s.deleted; markDirty(); });
     if (act === 'togItem') return keepOpen(function () { var o = work.items[id] = work.items[id] || { title: '', ref: '', how: '', deleted: false }; o.deleted = !o.deleted; markDirty(); });
     if (act === 'delNitem') { if (!window.confirm('이 추가 항목을 지울까요?')) return; return keepOpen(function () { work.newItems = work.newItems.filter(function (n) { return n.id !== id; }); markDirty(); }); }

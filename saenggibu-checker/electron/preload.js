@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('sgbHost', {
   criteriaPublished: () => ipcRenderer.sendSync('criteria-get'),
   fetchCriteria: () => ipcRenderer.invoke('criteria-fetch'),
   openPublish: () => ipcRenderer.invoke('open-publish'),
+  downloadStats: () => ipcRenderer.invoke('download-stats'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
   onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(Number(p) || 0)),
   saveFile: (name, data) => ipcRenderer.invoke('save-file', name, data),

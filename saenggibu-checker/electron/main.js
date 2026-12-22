@@ -62,6 +62,29 @@ function checkUpdate() {
   });
 }
 
+// ---------- 관리자 [사용 현황]: 공개된 릴리스의 내려받기 횟수 ----------
+// 깃허브가 공개하는 릴리스 목록(파일별 download_count)만 읽습니다. 이 PC나 학생 정보는 보내지 않습니다.
+function downloadStats() {
+  return new Promise((resolve) => {
+    const req = https.get({ host: 'api.github.com', path: '/repos/' + REPO + '/releases?per_page=100', headers: { 'User-Agent': 'saenggibu-checker', Accept: 'application/vnd.github+json' }, timeout: 10000 }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; if (body.length > 5e6) req.destroy(); });
+      res.on('end', () => {
+        try {
+          const list = JSON.parse(body);
+          if (!Array.isArray(list)) return resolve({ error: true });
+          resolve({ releases: list.filter(r => r && !r.draft && String(r.tag_name).startsWith(TAG_PREFIX)).map(r => ({
+            tag: r.tag_name, date: r.published_at,
+            assets: (r.assets || []).map(a => ({ name: String(a.name || ''), count: Number(a.download_count) || 0 }))
+          })) });
+        } catch (e) { resolve({ error: true }); }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve({ error: true }));
+  });
+}
+
 // ---------- 관리자가 공개한 점검 기준 받기 ----------
 // 안내 페이지와 같은 곳(깃허브 Pages)의 criteria.json 하나만 읽습니다. 학생 자료는 보내지 않습니다.
 // 받은 파일은 이 PC에 저장해 두고, 다음에 켤 때(인터넷이 없어도) 씁니다.
@@ -284,6 +307,7 @@ app.whenReady().then(() => {
   });
   // 관리자 [공개]: 이 저장소의 기준 파일 편집 화면만 엶 (다른 주소는 열지 않음)
   ipcMain.handle('open-publish', async () => { await shell.openExternal('https://github.com/' + REPO + '/edit/main/saenggibu-checker/app/criteria.json'); return true; });
+  ipcMain.handle('download-stats', async () => downloadStats());
   ipcMain.handle('install-update', async (e) => {
     try { await installUpdate(e.sender); return { ok: true }; } catch (err) { return { ok: false, message: String(err && err.message || err) }; }
   });
