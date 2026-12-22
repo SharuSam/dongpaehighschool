@@ -667,15 +667,37 @@
           });
         });
       }
-      setTimeout(function () {
-        host.checkUpdate().then(function (u) {
-          if (!u || !u.version) return;
-          $('#upVer').textContent = u.version; $('#upCur').textContent = u.current;
-          $('#upNotes').textContent = u.notes || '';
-          $('#btnUpInstall').hidden = !u.canInstall;
-          $('#updateBar').hidden = false;
-        });
-      }, 1200);
+      // 업데이트 확인: 결과(새 버전 / 최신 / 실패 / 꺼짐)를 화면 맨 위와 맨 아래에 늘 보여 줌
+      var checkNow = function (manual) {
+        var st = $('#updStatus'), chip = $('#verChip'), btn = $('#btnUpCheck');
+        st.textContent = '업데이트 확인 중…'; btn.disabled = true;
+        host.checkUpdate(manual).then(function (u) {
+          btn.disabled = false; u = u || {};
+          var cur = u.current || $('#appVer').textContent;
+          chip.hidden = false; chip.classList.remove('new');
+          if (u.version) {
+            $('#upVer').textContent = u.version; $('#upCur').textContent = u.current;
+            $('#upNotes').textContent = u.notes || '';
+            $('#btnUpInstall').hidden = !u.canInstall;
+            $('#updateBar').hidden = false;
+            st.textContent = '새 버전 ' + u.version + '이 있습니다. 화면 맨 위 [지금 업데이트]를 누르세요.';
+            chip.textContent = '🎉 새 버전 ' + u.version; chip.classList.add('new');
+          } else if (u.none) {
+            st.textContent = '✅ 최신 버전입니다 (' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' 확인)';
+            chip.textContent = '✅ v' + cur + ' 최신';
+            if (manual) toast('지금 쓰는 ' + cur + '이(가) 최신 버전입니다.');
+          } else if (u.off) {
+            st.textContent = '자동 확인이 꺼져 있습니다. [업데이트 확인]을 눌러 확인하세요.';
+            chip.textContent = 'v' + cur;
+          } else {
+            st.textContent = '⚠ 업데이트를 확인하지 못했습니다(인터넷 연결 확인). 잠시 뒤 다시 눌러 보세요.';
+            chip.textContent = 'v' + cur + ' · 확인 실패';
+            if (manual) toast('업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.');
+          }
+        }, function () { btn.disabled = false; st.textContent = '⚠ 업데이트를 확인하지 못했습니다.'; });
+      };
+      $('#btnUpCheck').addEventListener('click', function () { checkNow(true); });
+      setTimeout(function () { checkNow(false); }, 1200);
     }
   }
   document.addEventListener('DOMContentLoaded', init);

@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('sgbHost', {
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   pickFiles: () => ipcRenderer.invoke('pick-files'),
   readCmap: (name) => ipcRenderer.invoke('read-cmap', name),
-  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  checkUpdate: (force) => ipcRenderer.invoke('check-update', !!force),
   setUpdateCheck: (on) => ipcRenderer.invoke('set-update-check', on),
   appInfo: () => ipcRenderer.invoke('app-info'),
   openSite: () => ipcRenderer.invoke('open-site'),
