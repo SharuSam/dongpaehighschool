@@ -2,7 +2,7 @@
 // 학생 파일은 여기에 저장하지 않습니다(브라우저 메모리에서만 읽음).
 'use strict';
 var CACHE = 'sgb-web-1.4.4';
-var FILES = ['./', './index.html', './style.css', './rules.js', './checklist.js', './criteria.js', './criteria.json', './parser.js', './analyzer.js', './pdfreader.js', './ui.js', './admin.js', './edition.js',
+var FILES = ['./', './index.html', './style.css', './rules.js', './checklist.js', './criteria.js', './criteria.json', './parser.js', './analyzer.js', './pdfreader.js', './ui.js', './admin.js', './visit.js', './edition.js',
   './vendor/xlsx.full.min.js', './vendor/pdf.min.js', './vendor/pdf.worker.min.js', './school-logo.png', './maker-logo.png', './icon.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return Promise.all(FILES.map(function (f) { return c.add(f).catch(function () {}); })); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {

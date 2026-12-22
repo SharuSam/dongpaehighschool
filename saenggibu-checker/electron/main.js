@@ -308,6 +308,8 @@ app.whenReady().then(() => {
   // 관리자 [공개]: 이 저장소의 기준 파일 편집 화면만 엶 (다른 주소는 열지 않음)
   ipcMain.handle('open-publish', async () => { await shell.openExternal('https://github.com/' + REPO + '/edit/main/saenggibu-checker/app/criteria.json'); return true; });
   ipcMain.handle('download-stats', async () => downloadStats());
+  // 관리자 [웹 방문 통계 열기]: 방문 집계 화면 주소만 엶
+  ipcMain.handle('open-visits', async () => { await shell.openExternal('https://saenggibu-dotbogi.goatcounter.com/'); return true; });
   ipcMain.handle('install-update', async (e) => {
     try { await installUpdate(e.sender); return { ok: true }; } catch (err) { return { ok: false, message: String(err && err.message || err) }; }
   });

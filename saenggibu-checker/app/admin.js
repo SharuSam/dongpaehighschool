@@ -177,6 +177,7 @@
   // ---------- 탭: 사용 현황 ----------
   // 깃허브 릴리스의 파일별 내려받기 횟수(공개 정보)만 읽어 보여 줍니다. 이 PC나 학생 정보는 보내지 않습니다.
   var stats = null; // null: 아직, 'loading', 'error', { releases: [...] }
+  var VISITS_URL = 'https://saenggibu-dotbogi.goatcounter.com/';
   var STATS_URL = 'https://api.github.com/repos/SharuSam/dongpaehighschool/releases?per_page=100';
   function loadStats() {
     stats = 'loading';
@@ -208,7 +209,8 @@
     var intro = '<p class="hint">설치 파일과 실행 파일을 <b>내려받은 횟수</b>입니다. 깃허브가 공개하는 숫자를 그대로 읽어 오며, 학생 자료나 이 PC 정보는 보내지 않습니다.</p>' +
       '<ul class="adm-note"><li>사람 수가 아니라 <b>내려받은 횟수</b>입니다. 같은 선생님이 여러 번 받거나, 앱 안 [지금 업데이트]로 새 버전을 받을 때마다 1씩 늘어납니다.</li>' +
       '<li>그래서 <b>가장 많이 받은 한 버전의 숫자</b>가 실제 사용자 수에 더 가깝습니다. 버전별 합계를 모두 더하면 같은 사람이 여러 번 세어집니다.</li>' +
-      '<li><b>웹 버전(설치 없이 바로 실행)</b> 접속자 수는 지금은 셀 수 없습니다. 깃허브 Pages는 방문 통계를 주지 않습니다.</li></ul>';
+      '<li><b>안내 페이지와 웹 버전(설치 없이 바로 실행)</b>을 연 횟수는 방문 집계(GoatCounter)에서 봅니다. 쿠키 없이 페이지 주소만 세며, 설치 프로그램은 세지 않습니다.</li></ul>' +
+      '<div class="adm-row"><a class="btn tonal sm" id="admVisits" href="' + VISITS_URL + '" target="_blank" rel="noopener">🌐 웹 방문 통계 열기</a></div>';
     if (stats === 'loading' || stats === null) return intro + '<p class="hint">불러오는 중…</p>';
     if (stats === 'error') return intro + '<p class="adm-err">숫자를 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.</p><button type="button" class="btn outline sm" data-act="reloadStats">🔄 다시 불러오기</button>';
     var rels = stats.releases.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
@@ -272,6 +274,7 @@
     $('#admBody').scrollTop = y;
   }
   function onClick(e) {
+    if (e.target.closest('#admVisits') && window.sgbHost && window.sgbHost.openVisits) { e.preventDefault(); window.sgbHost.openVisits(); return; }
     var b = e.target.closest('[data-tab],[data-act]'); if (!b) return;
     if (b.hasAttribute('data-tab')) { tab = b.getAttribute('data-tab'); render(); return; }
     var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
