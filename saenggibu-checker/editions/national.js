@@ -4,7 +4,7 @@
   'use strict';
   var E = {
     id: 'national',
-    appName: '생기부 돋보기 (전국 고등학교용)',
+    appName: '생기부 돋보기',
     logo: 'maker-logo.png',
     logoAlt: '생기부 돋보기',
     logoWide: false,
