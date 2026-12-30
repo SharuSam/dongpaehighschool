@@ -132,6 +132,24 @@ t('영역 간 같은 문장', () => assert(ids(an([
 t('같은 책 중복', () => assert(ids(an([
   { num: '1', grade: '1', curGrade: '2', area: 'dokseo', subject: '국어', text: '데미안(헤르만 헤세)' },
   { num: '1', grade: '2', curGrade: '2', area: 'dokseo', subject: '문학', text: '데미안(헤르만 헤세), 코스모스(칼 세이건)' }])).includes('dokseo-dup')));
+t('영문 표기에 추천 한국어 안내', () => {
+  const r = A.checkRecord({ text: 'Python coding으로 presentation 자료를 만듦.', area: 'seteuk', subject: '통합사회1' }, {});
+  const e = r.filter(i => i.rule === 'english');
+  assert(e.length >= 1, '영문 지적 없음');
+  const all = e.map(i => i.fix).join(' ');
+  assert(/파이썬/.test(all) && /코딩/.test(all) && /발표/.test(all), all);
+});
+t('사전에 없는 영문은 기본 안내', () => {
+  const r = A.checkRecord({ text: 'Zyxwv 방식을 조사함.', area: 'seteuk', subject: '통합사회1' }, {});
+  assert(/한글로 바꿀 수 있는지/.test(r.find(i => i.rule === 'english').fix));
+});
+t('복수형·여러 단어 표현도 추천', () => {
+  const r = A.checkRecord({ text: 'machine learning과 games를 탐구함.', area: 'seteuk', subject: '통합사회1' }, {});
+  const all = r.filter(i => i.rule === 'english').map(i => i.fix).join(' ');
+  assert(/머신러닝/.test(all) && /게임/.test(all), all);
+});
+t('온라인 보충과정 확인', () => assert(rules('온라인 보충과정으로 이수함.', 'gaein').includes('online-supp')));
+t('헌혈 봉사 확인', () => assert(rules('학교 단체 헌혈에 참여함', 'bongsa').includes('blood')));
 t('항목 끄면 규칙 결과 빠짐', () => {
   const off = C.disabledRules(C.presetIds('all').filter(id => id !== '3-1'));
   assert(off['self-write'] && !off['contest']);
