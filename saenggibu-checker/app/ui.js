@@ -242,7 +242,8 @@
   var MODE_LABEL = { auto: '자동', part: '일부 자동', manual: '직접 확인' };
   function tagHtml(it) {
     return (it.tags.indexOf('star') >= 0 ? '<span class="tag star" title="학교생활기록부 종합지원포털 필수 점검 체크리스트">필수</span>' : '') +
-      (it.tags.indexOf('err9') >= 0 ? '<span class="tag err9" title="현장지원단 연수 자료의 자주 나타나는 오류 9가지">자주 오류</span>' : '');
+      (it.tags.indexOf('err9') >= 0 ? '<span class="tag err9" title="현장지원단 연수 자료의 자주 나타나는 오류 9가지">자주 오류</span>' : '') +
+      (it.tags.indexOf('edu') >= 0 ? '<span class="tag edu" title="교육청(현장지원단) 항목별 점검 내용 및 작성 기준에서 더한 항목">교육청</span>' : '');
   }
   function renderItems() {
     $('#presetRow').innerHTML = C.PRESETS.map(function (p) { return '<button type="button" class="btn text" data-preset="' + p.id + '">' + esc(p.label) + '</button>'; }).join('');
@@ -580,7 +581,7 @@
     XLSX.utils.book_append_sheet(wb, ws1, '요약');
     XLSX.utils.book_append_sheet(wb, ws2, '점검결과');
     var ml = [['확인', '점검표', '점검 내용', '방식', '확인 방법', '근거']].concat(manualItems().map(function (it) { return ['', it.no, it.title, MODE_LABEL[it.mode], it.how, it.ref]; }));
-    var sel = [['점검표', '점검 내용', '방식', '근거', '포털 필수', '자주 오류']].concat(C.ITEMS.filter(function (it) { return state.items.indexOf(it.id) >= 0; }).map(function (it) { return [it.no, it.title, MODE_LABEL[it.mode], it.ref, it.tags.indexOf('star') >= 0 ? 'O' : '', it.tags.indexOf('err9') >= 0 ? 'O' : '']; }));
+    var sel = [['점검표', '점검 내용', '방식', '근거', '포털 필수', '자주 오류', '교육청']].concat(C.ITEMS.filter(function (it) { return state.items.indexOf(it.id) >= 0; }).map(function (it) { return [it.no, it.title, MODE_LABEL[it.mode], it.ref, it.tags.indexOf('star') >= 0 ? 'O' : '', it.tags.indexOf('err9') >= 0 ? 'O' : '', it.tags.indexOf('edu') >= 0 ? 'O' : '']; }));
     var ws3 = XLSX.utils.aoa_to_sheet(ml); ws3['!cols'] = [6, 10, 50, 10, 70, 16].map(function (w) { return { wch: w }; });
     var ws4 = XLSX.utils.aoa_to_sheet(sel); ws4['!cols'] = [10, 60, 10, 16, 8, 8].map(function (w) { return { wch: w }; });
     XLSX.utils.book_append_sheet(wb, ws3, '직접확인목록');

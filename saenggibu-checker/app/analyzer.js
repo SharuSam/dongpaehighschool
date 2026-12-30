@@ -67,6 +67,24 @@
     return { sev: sev, rule: ruleId, title: title, why: why, fix: fix, ref: ref || '', start: span ? span[0] : -1, end: span ? span[1] : -1, found: found || '' };
   }
 
+  // 영문 → 추천 한국어: 여러 단어 표현을 먼저, 그다음 낱말별로 찾음. 예: 'Python coding' → Python → 파이썬, coding → 코딩
+  function suggestKo(phrase) {
+    var D = R.EN_KO || {}, out = [], words = String(phrase).split(/\s+/), i = 0;
+    while (i < words.length) {
+      var hit = false;
+      for (var n = Math.min(3, words.length - i); n >= 2; n--) {
+        var key = words.slice(i, i + n).join(' ').toLowerCase();
+        if (D[key]) { out.push(words.slice(i, i + n).join(' ') + ' → ' + D[key]); i += n; hit = true; break; }
+      }
+      if (hit) continue;
+      var w = words[i], k = w.toLowerCase().replace(/[^a-z\-]/g, '');
+      var v = D[k] || D[k.replace(/s$/, '')] || D[k.replace(/es$/, '')] || D[k.replace(/ies$/, 'y')];
+      if (v && out.indexOf(w + ' → ' + v) < 0) out.push(w + ' → ' + v);
+      i++;
+    }
+    return out;
+  }
+
   function checkRecord(rec, opt) {
     var text = rec.text || '';
     var area = AREA_BY_ID[rec.area];
@@ -160,7 +178,9 @@
           var words = me[0].split(/\s/);
           var bad = words.filter(function (w) { return enAllow.indexOf(w) < 0 && enAllow.indexOf(w.toUpperCase()) < 0 && !/^[A-Z0-9\-]{1,2}$/.test(w); });
           if (bad.length && !inside(allow, me.index, me.index + me[0].length)) {
-            list.push(issue(rec, 'style', 'english', '영문 표기', '문자는 한글로 입력하고, 외국인 성명·도로명 주소·일반화된 명사(AI, SNS, PPT 등)·고유명사·단위 등 부득이한 경우만 영문을 씁니다.', '한글로 바꿀 수 있는지 확인하세요.', R.REF.writing, [me.index, me.index + me[0].length], me[0]));
+            var sug = suggestKo(me[0]);
+            list.push(issue(rec, 'style', 'english', '영문 표기', '문자는 한글로 입력하고, 외국인 성명·도로명 주소·일반화된 명사(AI, SNS, PPT 등)·고유명사·단위 등 부득이한 경우만 영문을 씁니다.',
+              sug.length ? '추천 한국어: ' + (sug.length === 1 && sug[0].indexOf(me[0] + ' → ') === 0 ? sug[0].slice(me[0].length + 3) : sug.join(', ')) + ' (문맥에 맞게 고르세요.)' : '한글로 바꿀 수 있는지 확인하세요.', R.REF.writing, [me.index, me.index + me[0].length], me[0]));
             enCnt++;
           }
         }
